@@ -1,0 +1,10 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/takvim
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.db
+*.db-*
+.env

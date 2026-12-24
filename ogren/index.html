@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Go görevleri</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <h1>Go görevleri</h1>
+  <p>Aşama 1</p>
+  <ol>
+    <li><a href="#gorev-1">Saat dilimi çevirme</a></li>
+    <li><a href="#gorev-2">Tekrar üreten iterator</a></li>
+    <li><a href="#gorev-3">Hatadan HTTP koduna</a></li>
+    <li><a href="#gorev-4">Eşzamanlı sınırlayıcı</a></li>
+  </ol>
+</nav>
+<main>
+<section>
+  <h2>Nasıl çalışılır</h2>
+  <p>Her görev takvimin gerçek kodundan küçültüldü. <code>gorevler/</code> içindeki dosyada <code>TODO</code> yazan yeri doldur, çalıştır ve çıktıyı beklenenle karşılaştır. Buradaki dosyalar uygulamayı etkilemez.</p>
+  <p>Takılırsan yeni bir sohbette "Görev 2'yi anlamadım" demen yeter.</p>
+</section>
+
+<article id="gorev-1">
+  <h2>Görev 1: Saat dilimi çevirme</h2>
+  <p>Takvim saatleri "10:00" gibi duvar saati olarak saklar, yanında da bölgeyi tutar. Böylece Berlin'de her gün 10:00'daki toplantı, saatler ileri alınınca da 10:00'da kalır. Başka bölgeden bakan biri içinse saat değişir. Bu fonksiyon o çeviriyi yapar.</p>
+  <pre><code>go run ./gorevler/01-saat-dilimi</code></pre>
+  <p><strong>Yeni kavramlar:</strong> <code>time.Time</code>, bölge yükleme, birden çok değer döndürme.</p>
+  <details><summary>İpucu</summary>
+    <p>Üç adım var: iki bölgeyi <code>time.LoadLocation</code> ile yükle, metni <code>time.ParseInLocation</code> ile oku, sonucu <code>In(...)</code> ve <code>Format(...)</code> ile yaz. Go'da tarih biçimi, <code>2006-01-02 15:04</code> örnek tarihiyle anlatılır.</p>
+  </details>
+  <details><summary>Anlatımlı çözüm</summary>
+<pre><code data-task="01-saat-dilimi">func convert(local, from, to string) (string, error) {
+	source, err := time.LoadLocation(from)
+	if err != nil {
+		return "", err
+	}
+	target, err := time.LoadLocation(to)
+	if err != nil {
+		return "", err
+	}
+	t, err := time.ParseInLocation(layout, local, source)
+	if err != nil {
+		return "", err
+	}
+	return t.In(target).Format(layout), nil
+}</code></pre>
+    <p>Dosyanın başındaki import'a <code>"time"</code> eklemen gerekir.</p>
+    <ul>
+      <li><code>time.Parse</code> bölge yazmayan metni UTC sayar. <code>ParseInLocation</code> ise "bu saat Berlin'de okundu" bilgisini ekler.</li>
+      <li><code>In</code> anı değiştirmez, yalnızca aynı anın başka duvardaki saatini gösterir. İki günün farklı sonuç vermesi yaz saatinden gelir; bunu sen hesaplamazsın, bölge verisi bilir.</li>
+      <li>Go'da istisna yoktur. Hata sıradan bir dönüş değeridir ve <code>if err != nil</code> ile hemen ele alınır.</li>
+    </ul>
+    <p>Gerçek kod: <code>internal/planner/model.go</code>, <code>Convert</code>.</p>
+  </details>
+</article>
+
+<article id="gorev-2">
+  <h2>Görev 2: Tekrar üreten iterator</h2>
+  <p>"Her gün" tekrarının sonu yoktur, bu yüzden bütün tarihler bir listeye konamaz. Iterator tarihleri istendikçe üretir. Çağıran taraf <code>break</code> dediğinde üretim durmalıdır.</p>
+  <pre><code>go run ./gorevler/02-tekrar</code></pre>
+  <p><strong>Yeni kavramlar:</strong> <code>iter.Seq</code>, fonksiyon döndüren fonksiyon, closure.</p>
+  <details><summary>İpucu</summary>
+    <p><code>yield(değer)</code> her çağrıldığında <code>for range</code> döngüsünün gövdesi bir kez çalışır. Döngüde <code>break</code> varsa <code>yield</code> <code>false</code> döndürür ve senin de çıkman gerekir. Gün eklemek için <code>AddDate</code> kullan.</p>
+  </details>
+  <details><summary>Anlatımlı çözüm</summary>
+<pre><code data-task="02-tekrar">func daily(start time.Time, interval, count int) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		t := start
+		for n := 0; count == 0 || n &lt; count; n++ {
+			if !yield(t.Format("2006-01-02")) {
+				return
+			}
+			t = t.AddDate(0, 0, interval)
+		}
+	}
+}</code></pre>
+    <ul>
+      <li>İçteki fonksiyon <code>start</code>, <code>interval</code> ve <code>count</code> değerlerini hatırlar. Buna closure denir.</li>
+      <li><code>yield</code> sonucunu yok sayarsan program, <code>break</code> sonrasında panic verir.</li>
+      <li><code>AddDate(0, 0, 1)</code> ile 24 saat eklemek aynı şey değildir. Saatlerin değiştiği gün 23 veya 25 saat sürer.</li>
+    </ul>
+    <p>Gerçek kod: <code>internal/planner/recurrence.go</code>, <code>Dates</code>. Orada haftalık ve aylık tekrar da var. 31 Ocak'ta başlayan aylık tekrarın şubatta ne yaptığına bak.</p>
+  </details>
+</article>
+
+<article id="gorev-3">
+  <h2>Görev 3: Hatadan HTTP koduna</h2>
+  <p>Veritabanı "bulunamadı", takvim kuralları "başlık gerekli" der. Sunucu bunları doğru HTTP koduna çevirir. Beklenmeyen hataların ayrıntısı ise kullanıcıya gösterilmez.</p>
+  <pre><code>go run ./gorevler/03-hatalar</code></pre>
+  <p><strong>Yeni kavramlar:</strong> <code>error</code> arayüzü, hata sarma (<code>%w</code>), <code>errors.Is</code> ve <code>errors.As</code>.</p>
+  <details><summary>İpucu</summary>
+    <p>Hatalar <code>%w</code> ile sarıldığı için <code>err == ErrNotFound</code> çalışmaz. Belirli bir değeri <code>errors.Is</code>, belirli bir türü <code>errors.As</code> arar. <code>As</code> bulduğu değeri yazacağı değişkenin adresini ister.</p>
+  </details>
+  <details><summary>Anlatımlı çözüm</summary>
+<pre><code data-task="03-hatalar">func status(err error) (int, string) {
+	var rule RuleError
+	switch {
+	case err == nil:
+		return 200, ""
+	case errors.Is(err, ErrNotFound):
+		return 404, "not_found"
+	case errors.As(err, &amp;rule):
+		return 422, rule.Error()
+	default:
+		return 500, "internal"
+	}
+}</code></pre>
+    <ul>
+      <li><code>Error() string</code> yöntemi olan her tür bir <code>error</code>'dır. <code>RuleError</code> bunu "implements" yazmadan sağlar.</li>
+      <li><code>%w</code> hataya bağlam eklerken aslını içinde saklar. <code>Is</code> ve <code>As</code> bu zinciri açarak arar.</li>
+      <li><code>&amp;rule</code> değişkenin adresidir. <code>As</code> başka türlü senin değişkenini dolduramaz.</li>
+      <li>Koşulsuz <code>switch</code>, art arda <code>if/else</code> yerine kullanılır. Go'da <code>case</code> sonunda <code>break</code> gerekmez.</li>
+    </ul>
+    <p>Gerçek kod: <code>internal/server/server.go</code>, <code>handler.ServeHTTP</code>.</p>
+  </details>
+</article>
+
+<article id="gorev-4">
+  <h2>Görev 4: Eşzamanlı sınırlayıcı</h2>
+  <p>Giriş ekranı, bir adresten gelen denemeleri sınırlar. Go her isteği ayrı bir goroutine'de çalıştırdığı için iki istek aynı map'e aynı anda dokunabilir. Kilit koymazsan sınır aşılır, hatta program çökebilir.</p>
+  <pre><code>go run -race ./gorevler/04-sinirlayici</code></pre>
+  <p><strong>Yeni kavramlar:</strong> goroutine, <code>sync.Mutex</code>, <code>defer</code>, map ve slice, <code>-race</code>.</p>
+  <details><summary>İpucu</summary>
+    <p>Önce kilitle ve hemen <code>defer</code> ile açılmasını planla. Sonra bu anahtarın süresi geçmiş denemelerini ele. Kalanların sayısı <code>max</code>'tan azsa yeni denemeyi ekle.</p>
+  </details>
+  <details><summary>Anlatımlı çözüm</summary>
+<pre><code data-task="04-sinirlayici">func (l *limiter) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var recent []time.Time
+	for _, t := range l.attempts[key] {
+		if now.Sub(t) &lt; l.window {
+			recent = append(recent, t)
+		}
+	}
+	allowed := len(recent) &lt; l.max
+	if allowed {
+		recent = append(recent, now)
+	}
+	l.attempts[key] = recent
+	return allowed
+}</code></pre>
+    <ul>
+      <li><code>defer</code>, fonksiyon hangi satırdan dönerse dönsün kilidi açar.</li>
+      <li>Kontrol ve kayıt aynı kilidin içinde olmalıdır. Arada kilidi açarsan 100 istek de "yer var" cevabını görebilir.</li>
+      <li>Alıcı <code>*limiter</code> olmalıdır. <code>limiter</code> yazarsan her çağrı kilidin bir kopyasını kullanır ve kilit işe yaramaz.</li>
+      <li>Olmayan anahtar için map boş slice verir, ayrıca kontrol gerekmez.</li>
+      <li><code>now</code> dışarıdan geldiği için bir dakika beklemeden test edebiliyoruz.</li>
+    </ul>
+    <p>Gerçek kod: <code>internal/server/auth.go</code>, <code>limiter</code>. Orada başarılı giriş sayacı sıfırlar.</p>
+  </details>
+</article>
+</main>
+<script src="site.js"></script>
+</body>
+</html>

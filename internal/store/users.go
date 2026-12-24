@@ -1,0 +1,121 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+type User struct {
+	ID           string
+	Email        string
+	PasswordHash string
+	TZ           string
+}
+
+type Category struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+	Version int    `json:"version"`
+}
+
+func (s *Store) CreateUser(ctx context.Context, email, hash, tz string) error {
+	res, err := s.db.ExecContext(ctx,
+		"INSERT INTO users (id, email, password_hash, tz, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+		NewID(), email, hash, tz, time.Now().Unix())
+	return requireRow(res, err, ErrExists)
+}
+
+// SetPassword parolayı değiştirir ve açık bütün oturumları kapatır.
+func (s *Store) SetPassword(ctx context.Context, email, hash string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE email = ?", hash, email)
+		if err := requireRow(res, err, ErrNotFound); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)", email)
+		return err
+	})
+}
+
+func scanUser(row *sql.Row) (User, error) {
+	var u User
+	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.TZ)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return u, err
+}
+
+func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, email, password_hash, tz FROM users WHERE email = ?", email))
+}
+
+func (s *Store) CreateSession(ctx context.Context, userID string, tokenHash []byte, expires time.Time) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+		tokenHash, userID, expires.Unix())
+	return err
+}
+
+func (s *Store) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, `
+		SELECT u.id, u.email, u.password_hash, u.tz FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now.Unix()))
+}
+
+func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", tokenHash)
+	return err
+}
+
+func (s *Store) Categories(ctx context.Context, userID string) ([]Category, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT id, name, color, version FROM categories WHERE user_id = ? AND deleted_at = 0 ORDER BY name", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Category{}
+	for rows.Next() {
+		var c Category
+		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.Version); err != nil {
+			return nil, err
+		}
+		list = append(list, c)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) CreateCategory(ctx context.Context, userID, name, color string) (Category, error) {
+	c := Category{ID: NewID(), Name: name, Color: color, Version: 1}
+	_, err := s.db.ExecContext(ctx, "INSERT INTO categories (id, user_id, name, color, version) VALUES (?, ?, ?, ?, 1)",
+		c.ID, userID, name, color)
+	return c, err
+}
+
+func (s *Store) UpdateCategory(ctx context.Context, userID, id, name, color string) error {
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE categories SET name = ?, color = ?, version = version + 1 WHERE id = ? AND user_id = ? AND deleted_at = 0",
+		name, color, id, userID)
+	return requireRow(res, err, ErrNotFound)
+}
+
+func (s *Store) DeleteCategory(ctx context.Context, userID, id string, now time.Time) error {
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE categories SET deleted_at = ?, version = version + 1 WHERE id = ? AND user_id = ? AND deleted_at = 0",
+		now.Unix(), id, userID)
+	return requireRow(res, err, ErrNotFound)
+}
+
+func requireRow(res sql.Result, err, missing error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return missing
+	}
+	return err
+}

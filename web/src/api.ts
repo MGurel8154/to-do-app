@@ -1,0 +1,99 @@
+export type Kind = 'task' | 'event'
+export type Scope = 'this' | 'following' | 'all'
+export type Subtask = { id: string; title: string; done: boolean }
+export type Reminder = { anchor: 'start' | 'deadline' | 'at'; minutes: number; at: string }
+export type Recurrence = {
+  freq: 'daily' | 'weekly' | 'monthly'
+  interval: number
+  weekdays: number[] | null
+  until: string
+  count: number
+}
+
+export type Entry = {
+  id: string
+  occurrence: string
+  kind: Kind
+  title: string
+  note: string
+  priority: number
+  categoryId: string
+  start: string
+  duration: number
+  allDay: boolean
+  deadline: string
+  done: boolean
+  overdue: boolean
+  subtasks: Subtask[]
+  recurrence: Recurrence | null
+  reminders: Reminder[]
+  version: number
+}
+
+export type Color = 'green' | 'blue' | 'amber' | 'rose' | 'violet' | 'gray'
+export const colors: Color[] = ['green', 'blue', 'amber', 'rose', 'violet', 'gray']
+export type Category = { id: string; name: string; color: Color; version: number }
+export type View = { entries: Entry[]; categories: Category[] }
+export type User = { email: string; tz: string }
+export type Result = { undoId: number; versions: Record<string, number> }
+
+export type Patch = Partial<
+  Pick<
+    Entry,
+    'kind' | 'title' | 'note' | 'priority' | 'categoryId' | 'start' | 'duration' | 'allDay' | 'deadline' | 'subtasks' | 'recurrence' | 'reminders'
+  >
+>
+
+export type ImportReport = Result & {
+  items: { title: string; start: string; allDay: boolean; repeats: boolean }[]
+  existing: number
+  skipped: { title: string; reason: string }[]
+}
+
+export const entryKey = (e: Entry) => `${e.id}/${e.occurrence}`
+
+export class ApiError extends Error {
+  code: string
+  constructor(code: string) {
+    super(code)
+    this.code = code
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body instanceof Blob ? {} : { 'Content-Type': 'application/json' },
+      body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError('offline')
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new ApiError(data?.error ?? 'internal')
+  }
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+
+type Target = { occurrence: string; scope: Scope; version: number }
+
+export const api = {
+  me: () => call<User>('GET', '/me'),
+  login: (email: string, password: string) => call<User>('POST', '/login', { email, password }),
+  logout: () => call<void>('POST', '/logout'),
+  view: (from: string, to: string) => call<View>('GET', `/view?from=${from}&to=${to}`),
+  create: (fields: Patch) => call<Result & { id: string }>('POST', '/items', fields),
+  edit: (id: string, target: Target, changes: Patch) => call<Result>('PATCH', `/items/${id}`, { ...target, changes }),
+  remove: (id: string, target: Target) => call<Result>('DELETE', `/items/${id}`, target),
+  setDone: (e: Entry, done: boolean) => call<Result>('POST', `/items/${e.id}/done`, { occurrence: e.occurrence, done }),
+  setSubtaskDone: (e: Entry, subtask: string, done: boolean) =>
+    call<Result>('POST', `/items/${e.id}/subtasks/${subtask}`, { occurrence: e.occurrence, done }),
+  undo: (id: number) => call<Result>('POST', `/undo/${id}`),
+  createCategory: (name: string, color: Color) => call<Category>('POST', '/categories', { name, color }),
+  updateCategory: (id: string, name: string, color: Color) => call<void>('PUT', `/categories/${id}`, { name, color }),
+  deleteCategory: (id: string) => call<void>('DELETE', `/categories/${id}`),
+  importFile: (file: File, commit: boolean) => call<ImportReport>('POST', `/import${commit ? '?commit=1' : ''}`, file),
+}

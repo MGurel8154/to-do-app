@@ -1,0 +1,367 @@
+// Package server, web arayüzünün (ileride CLI ve MCP'nin) kullandığı HTTP API'sidir.
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"takvim/internal/ics"
+	"takvim/internal/planner"
+	"takvim/internal/store"
+)
+
+const (
+	maxBody   = 1 << 20
+	maxImport = 20 << 20
+	maxDays   = 62
+)
+
+type Server struct {
+	store     *store.Store
+	limiter   limiter
+	hashing   chan struct{} // aynı anda en çok iki parola özeti: bellek sınırı
+	dummyHash string
+	now       func() time.Time
+}
+
+type apiError struct {
+	status int
+	code   string
+}
+
+func (e apiError) Error() string { return e.code }
+
+type handler func(http.ResponseWriter, *http.Request) error
+
+func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	err := h(w, r)
+	if err == nil {
+		return
+	}
+	var api apiError
+	var rule planner.Error
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &api):
+	case errors.As(err, &tooLarge):
+		api = apiError{http.StatusRequestEntityTooLarge, "too_large"}
+	case errors.As(err, &rule):
+		api = apiError{http.StatusUnprocessableEntity, rule.Error()}
+	case errors.Is(err, store.ErrNotFound):
+		api = apiError{http.StatusNotFound, "not_found"}
+	case errors.Is(err, store.ErrConflict):
+		api = apiError{http.StatusConflict, "conflict"}
+	case r.Context().Err() != nil:
+		return
+	default:
+		slog.Error("istek başarısız", "method", r.Method, "path", r.URL.Path, "err", err)
+		api = apiError{http.StatusInternalServerError, "internal"}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(api.status)
+	json.NewEncoder(w).Encode(map[string]string{"error": api.code})
+}
+
+func respond(w http.ResponseWriter, value any) error {
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(value)
+}
+
+func decode(r *http.Request, target any) error {
+	if t, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); t != "application/json" {
+		return apiError{http.StatusUnsupportedMediaType, "json_required"}
+	}
+	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody))
+	d.DisallowUnknownFields()
+	if err := d.Decode(target); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return err
+		}
+		return apiError{http.StatusBadRequest, "bad_json"}
+	}
+	return nil
+}
+
+// New web dosyalarını ve API'yi tek adresten sunan işleyiciyi kurar.
+func New(st *store.Store, web fs.FS) http.Handler {
+	return newServer(st, time.Now).routes(web)
+}
+
+func newServer(st *store.Store, now func() time.Time) *Server {
+	return &Server{
+		store: st, now: now, dummyHash: HashPassword("kullanılmayan parola"),
+		limiter: limiter{failures: map[string][]time.Time{}}, hashing: make(chan struct{}, 2),
+	}
+}
+
+func (s *Server) routes(web fs.FS) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/login", handler(s.login))
+	mux.Handle("POST /api/logout", handler(s.logout))
+	for pattern, h := range map[string]authed{
+		"GET /api/me":                         func(w http.ResponseWriter, _ *http.Request, u store.User) error { return respond(w, me(u)) },
+		"GET /api/view":                       s.view,
+		"POST /api/items":                     s.createItem,
+		"PATCH /api/items/{id}":               s.editItem,
+		"DELETE /api/items/{id}":              s.deleteItem,
+		"POST /api/items/{id}/done":           s.setDone,
+		"POST /api/items/{id}/subtasks/{sub}": s.setSubtaskDone,
+		"POST /api/undo/{id}":                 s.undo,
+		"POST /api/categories":                s.createCategory,
+		"PUT /api/categories/{id}":            s.updateCategory,
+		"DELETE /api/categories/{id}":         s.deleteCategory,
+		"POST /api/import":                    s.importICS,
+	} {
+		mux.Handle(pattern, s.auth(h))
+	}
+	mux.Handle("/api/", handler(func(http.ResponseWriter, *http.Request) error {
+		return apiError{http.StatusNotFound, "not_found"}
+	}))
+	mux.Handle("/", staticFiles(web))
+	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
+}
+
+func staticFiles(web fs.FS) http.Handler {
+	files := http.FileServerFS(web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Vite, assets altındaki adlara içerik özeti koyar; gerisi her açılışta doğrulanır.
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func me(u store.User) map[string]string { return map[string]string{"email": u.Email, "tz": u.TZ} }
+
+func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) error {
+	loc, err := time.LoadLocation(u.TZ)
+	if err != nil {
+		return err
+	}
+	from, fromErr := time.ParseInLocation(planner.DateLayout, r.FormValue("from"), loc)
+	to, toErr := time.ParseInLocation(planner.DateLayout, r.FormValue("to"), loc)
+	if fromErr != nil || toErr != nil || !from.Before(to) || to.Sub(from) > maxDays*24*time.Hour {
+		return apiError{http.StatusBadRequest, "bad_range"}
+	}
+	now := s.now()
+	items, err := s.store.Visible(r.Context(), u.ID, from, to, now)
+	if err != nil {
+		return err
+	}
+	categories, err := s.store.Categories(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	return respond(w, map[string]any{
+		"entries": planner.Entries(items, from, to, now, u.TZ), "categories": categories,
+	})
+}
+
+func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var p planner.Patch
+	if err := decode(r, &p); err != nil {
+		return err
+	}
+	it, err := planner.New(p, u.TZ, store.NewID)
+	if err != nil {
+		return err
+	}
+	result, err := s.store.Create(r.Context(), u.ID, []planner.Item{it})
+	if err != nil {
+		return err
+	}
+	return respond(w, struct {
+		store.Result
+		ID string `json:"id"`
+	}{result, it.ID})
+}
+
+// target serideki günü, kapsamı ve istemcinin gördüğü sürümü taşır.
+type target struct {
+	Occurrence string        `json:"occurrence"`
+	Scope      planner.Scope `json:"scope"`
+	Version    int           `json:"version"`
+}
+
+func (s *Server) update(w http.ResponseWriter, r *http.Request, u store.User, version int, fn func(planner.Item) ([]planner.Item, error)) error {
+	result, err := s.store.Update(r.Context(), u.ID, r.PathValue("id"), version, fn)
+	if err != nil {
+		return err
+	}
+	return respond(w, result)
+}
+
+func (s *Server) editItem(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var body struct {
+		target
+		Changes planner.Patch `json:"changes"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	return s.update(w, r, u, body.Version, func(it planner.Item) ([]planner.Item, error) {
+		return planner.Edit(it, body.Changes, body.Scope, body.Occurrence, u.TZ, store.NewID)
+	})
+}
+
+func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var body target
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	return s.update(w, r, u, body.Version, func(it planner.Item) ([]planner.Item, error) {
+		return planner.Delete(it, body.Scope, body.Occurrence, s.now())
+	})
+}
+
+type doneBody struct {
+	Occurrence string `json:"occurrence"`
+	Done       bool   `json:"done"`
+}
+
+func (s *Server) setDone(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var body doneBody
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	return s.update(w, r, u, 0, func(it planner.Item) ([]planner.Item, error) {
+		return planner.SetDone(it, body.Occurrence, body.Done, s.now())
+	})
+}
+
+func (s *Server) setSubtaskDone(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var body doneBody
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	return s.update(w, r, u, 0, func(it planner.Item) ([]planner.Item, error) {
+		return planner.SetSubtaskDone(it, body.Occurrence, r.PathValue("sub"), body.Done)
+	})
+}
+
+func (s *Server) undo(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return store.ErrNotFound
+	}
+	result, err := s.store.Undo(r.Context(), u.ID, id)
+	if err != nil {
+		return err
+	}
+	return respond(w, result)
+}
+
+var colors = []string{"green", "blue", "amber", "rose", "violet", "gray"}
+
+func decodeCategory(r *http.Request) (name, color string, err error) {
+	var body struct{ Name, Color string }
+	if err := decode(r, &body); err != nil {
+		return "", "", err
+	}
+	name = strings.TrimSpace(body.Name)
+	if name == "" || len(name) > 200 || !slices.Contains(colors, body.Color) {
+		return "", "", planner.ErrInvalid
+	}
+	return name, body.Color, nil
+}
+
+func (s *Server) createCategory(w http.ResponseWriter, r *http.Request, u store.User) error {
+	name, color, err := decodeCategory(r)
+	if err != nil {
+		return err
+	}
+	c, err := s.store.CreateCategory(r.Context(), u.ID, name, color)
+	if err != nil {
+		return err
+	}
+	return respond(w, c)
+}
+
+func (s *Server) updateCategory(w http.ResponseWriter, r *http.Request, u store.User) error {
+	name, color, err := decodeCategory(r)
+	if err != nil {
+		return err
+	}
+	if err := s.store.UpdateCategory(r.Context(), u.ID, r.PathValue("id"), name, color); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request, u store.User) error {
+	if err := s.store.DeleteCategory(r.Context(), u.ID, r.PathValue("id"), s.now()); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// importICS commit=1 yoksa yalnızca önizleme döndürür.
+func (s *Server) importICS(w http.ResponseWriter, r *http.Request, u store.User) error {
+	items, skipped, err := ics.Parse(http.MaxBytesReader(w, r.Body, maxImport), u.TZ, store.NewID)
+	var tooLarge *http.MaxBytesError
+	if err != nil && !errors.As(err, &tooLarge) {
+		return apiError{http.StatusUnprocessableEntity, "not_a_calendar"}
+	} else if err != nil {
+		return err
+	}
+	known, err := s.store.ICalUIDs(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	total := len(items)
+	items = slices.DeleteFunc(items, func(it planner.Item) bool { return known[it.ICalUID] })
+
+	type row struct {
+		Title   string `json:"title"`
+		Start   string `json:"start"`
+		AllDay  bool   `json:"allDay"`
+		Repeats bool   `json:"repeats"`
+	}
+	response := struct {
+		Items    []row          `json:"items"`
+		Existing int            `json:"existing"`
+		Skipped  []ics.Skip     `json:"skipped"`
+		UndoID   int64          `json:"undoId"`
+		Versions map[string]int `json:"versions"`
+	}{Items: []row{}, Existing: total - len(items), Skipped: skipped}
+	for _, it := range items {
+		start := it.Start
+		if !it.AllDay {
+			start = planner.Convert(start, it.TZ, u.TZ)
+		}
+		response.Items = append(response.Items, row{it.Title, start, it.AllDay, it.Recurrence != nil})
+	}
+	if r.URL.Query().Get("commit") == "1" && len(items) > 0 {
+		result, err := s.store.Create(r.Context(), u.ID, items)
+		if err != nil {
+			return err
+		}
+		response.UndoID, response.Versions = result.UndoID, result.Versions
+	}
+	return respond(w, response)
+}

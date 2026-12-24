@@ -1,0 +1,55 @@
+# Tasarım
+
+Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zeka aynı veriye erişir.
+
+## Ürün
+- Ana takvim ve to-do listesi bu uygulamadır. Apple/Google ile sürekli senkron yoktur.
+- Şimdilik tek hesap vardır, kayıt ekranı yoktur. Her kayıt baştan bir kullanıcıya bağlıdır; davetli kayıt sonra eklenir. Ortak takvim yoktur.
+- Giriş e-posta ve parolayladır. Cihazlar uzun süre oturumda kalır. CLI ayrı ve iptal edilebilir bir anahtar kullanır.
+
+## Öğeler
+- **Görev:** başlık, not, deadline, planlanan başlangıç ve süre, öncelik, renkli kategori, hatırlatmalar, alt görevler.
+- Saatsiz görev listede durur ve oradan tamamlanabilir. Takvime sürüklenince saat kazanır.
+- Deadline ile planlanan saat ayrı alanlardır.
+- **Etkinlik:** tamamlanmayan öğe türüdür (örneğin toplantı).
+- **Alt görevler** tek seviyeli kontrol listesidir: başlık ve tamamlandı işareti. Hepsi bitince ana görev kendiliğinden kapanmaz.
+- **Tekrar:** günlük, haftalık, aylık. Düzenleme seçenekleri: yalnızca bu, bu ve sonrakiler, hepsi. Her tekrar ayrı tamamlanır.
+- **Gecikenler:** planlanan saati geçen görev yerinde kalır, ayrıca bu listede görünür. Kaçırılan tekrarlar listeye yığılmaz.
+- Silinenler 30 gün çöp kutusunda kalır.
+
+## Takvim
+- Bilgisayarda hafta, telefonda gün görünümü varsayılandır.
+- Kutucuğun bir üst, bir alt köşesindeki kare tutamaçlar süreyi değiştirir.
+- **Mıknatıs:** 15 dakikalık çizgiler güçlü çeker. Aradaki 5 dakikalık noktalar yalnızca yavaş hareketle devreye girer ve zayıf çeker. Taşıma ve boyutlandırmada aynı kural geçerlidir.
+- Çakışan kutucuklar yan yana durur.
+- Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri alır.
+- Telefonda basılı tutunca taşıma başlar, dokununca tutamaçlar çıkar, kopyalama menüdedir.
+- Saatsiz deadline tüm gün şeridinde, saatli deadline o saatte ince çizgi olarak görünür. Görev bu işaretten tamamlanabilir. Gecikenler kırmızıdır.
+- Türkçe arayüz, pazartesi başlangıç, 24 saat biçimi, sisteme uyan açık/koyu tema. Metinler ayrı dosyadadır.
+
+## Bildirimler
+- Varsayılan: planlanan saatten 1 saat önce, deadline'dan 2 ve 1 gün önce. Her öğede değiştirilebilir.
+- Deadline saatliyse uyarı aynı saatte, saatsizse 09:00'da gelir.
+- Takvimde yeri olmayan göreve de belirli bir an için hatırlatma konabilir.
+- Görev tamamlanınca kalan bildirimleri iptal olur.
+
+## Teknik
+- Sunucu, CLI ve MCP: Go. Web: React ve TypeScript, PWA. Veritabanı: SQLite.
+- Web, CLI ve MCP aynı API kurallarını kullanır.
+- Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.
+- Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. MCP girişi için OAuth öngörülür.
+- Çevrimdışı: önce salt okunur. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
+- Yedek: her gece şifreli, 30 gün saklanır. Bilgisayar saat başı yeni yedeği kendisi çeker. Anahtar sunucuda durmaz.
+
+## Aşamalar
+1. Takvim, görevler, tekrar, geri alma, giriş, en sonda `.ics` aktarımı
+2. VDS, yedekleme, iPhone, bildirimler (ilk sürüm burada tamamlanır)
+3. CLI ve MCP
+4. Çevrimdışı kuyruk
+5. Davetli kayıt
+
+## Öğrenme
+`ogren/`, uygulamadan bağımsız bir yerel sitedir. Her aşamanın kodundan numaralı Go görevleri, ipuçları ve anlatımlı çözümler içerir.
+
+## Kapsam dışı
+Apple/Google senkronu, ortak takvim, dosya ekleri, TUI, Tauri, uygulama içi yapay zeka.
