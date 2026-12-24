@@ -41,8 +41,8 @@ func (e event) text(name string) string {
 	return strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\N`, "\n", `\,`, ",", `\;`, ";").Replace(p.value)
 }
 
-// Parse dosyadaki etkinlikleri okur. Bölgesiz saatler userTZ kabul edilir.
-func Parse(r io.Reader, userTZ string, newID func() string) ([]planner.Item, []Skip, error) {
+// Parse dosyadaki etkinlikleri okur. Bölgesiz saatler Türkiye saati kabul edilir.
+func Parse(r io.Reader, newID func() string) ([]planner.Item, []Skip, error) {
 	events, err := readEvents(r)
 	if err != nil {
 		return nil, nil, err
@@ -50,10 +50,11 @@ func Parse(r io.Reader, userTZ string, newID func() string) ([]planner.Item, []S
 	items, skipped := []planner.Item{}, []Skip{}
 	series := map[string]int{}
 	seen := map[string]bool{}
+	var zones []*time.Location // items ile aynı sırada, dosyadaki bölgeler
 	var overrides []event
 
 	add := func(e event, uid string) {
-		it, reason := convert(e, userTZ, newID)
+		it, zone, reason := convert(e, newID)
 		if reason != "" {
 			skipped = append(skipped, Skip{Title: e.text("SUMMARY"), Reason: reason})
 			return
@@ -67,6 +68,7 @@ func Parse(r io.Reader, userTZ string, newID func() string) ([]planner.Item, []S
 			series[uid] = len(items)
 		}
 		items = append(items, it)
+		zones = append(zones, zone)
 	}
 
 	for _, e := range events {
@@ -80,18 +82,21 @@ func Parse(r io.Reader, userTZ string, newID func() string) ([]planner.Item, []S
 	for _, e := range overrides {
 		uid := e.text("UID")
 		p, _ := e.first("RECURRENCE-ID")
-		t, err := parseTime(p, userTZ)
+		t, err := parseTime(p, local)
 		if err != nil {
 			skipped = append(skipped, Skip{Title: e.text("SUMMARY"), Reason: "bad_date"})
 			continue
 		}
 		if i, ok := series[uid]; ok {
-			cancel(&items[i], t)
+			cancel(&items[i], t, zones[i])
 		}
 		if e.text("STATUS") != "CANCELLED" {
 			delete(e, "RRULE")
 			add(e, uid+"#"+t.local)
 		}
+	}
+	for i := range items {
+		items[i] = planner.FromZone(items[i], zones[i])
 	}
 	return items, skipped, nil
 }
@@ -179,49 +184,59 @@ func parseLine(line string) (string, property, bool) {
 
 type moment struct {
 	local  string // planner.LocalLayout
-	tz     string
+	zone   *time.Location
 	allDay bool
 }
 
-func (m moment) in(tz string) string {
+func (m moment) in(zone *time.Location) string {
 	if m.allDay {
 		return m.local
 	}
-	return planner.Convert(m.local, m.tz, tz)
+	return m.time().In(zone).Format(planner.LocalLayout)
 }
 
 func (m moment) time() time.Time {
-	loc, _ := time.LoadLocation(m.tz)
-	t, _ := time.ParseInLocation(planner.LocalLayout, m.local, loc)
+	t, _ := time.ParseInLocation(planner.LocalLayout, m.local, m.zone)
 	return t
 }
 
-func parseTime(p property, userTZ string) (moment, error) {
+// local bölgesi yazılmamış saatlerin bölgesidir.
+var local = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Istanbul")
+	if err != nil {
+		return planner.Zone
+	}
+	return loc
+}()
+
+func parseTime(p property, zone *time.Location) (moment, error) {
 	if p.params["VALUE"] == "DATE" || len(p.value) == 8 {
 		t, err := time.Parse("20060102", p.value)
-		return moment{local: t.Format(planner.LocalLayout), tz: userTZ, allDay: true}, err
+		return moment{local: t.Format(planner.LocalLayout), zone: zone, allDay: true}, err
 	}
-	tz := cmp.Or(p.params["TZID"], userTZ)
 	value, utc := strings.CutSuffix(p.value, "Z")
 	if utc {
-		tz = "UTC"
-	}
-	if _, err := time.LoadLocation(tz); err != nil {
-		return moment{}, err
+		zone = time.UTC
+	} else if name := p.params["TZID"]; name != "" {
+		var err error
+		if zone, err = time.LoadLocation(name); err != nil {
+			return moment{}, err
+		}
 	}
 	t, err := time.Parse("20060102T150405", value)
-	return moment{local: t.Format(planner.LocalLayout), tz: tz}, err
+	return moment{local: t.Format(planner.LocalLayout), zone: zone}, err
 }
 
-func convert(e event, userTZ string, newID func() string) (planner.Item, string) {
+// convert öğeyi dosyadaki saatiyle ve o saatin bölgesiyle döndürür.
+func convert(e event, newID func() string) (planner.Item, *time.Location, string) {
 	p, _ := e.first("DTSTART")
-	start, err := parseTime(p, userTZ)
+	start, err := parseTime(p, local)
 	if err != nil {
-		return planner.Item{}, "bad_date"
+		return planner.Item{}, nil, "bad_date"
 	}
 	it := planner.Item{
 		ID: newID(), Kind: planner.KindEvent, Title: cmp.Or(strings.TrimSpace(e.text("SUMMARY")), "(Başlıksız)"),
-		Note: e.text("DESCRIPTION"), Start: start.local, TZ: start.tz, AllDay: start.allDay,
+		Note: e.text("DESCRIPTION"), Start: start.local, AllDay: start.allDay,
 		Reminders: planner.DefaultReminders(),
 	}
 	if place := e.text("LOCATION"); place != "" {
@@ -230,14 +245,14 @@ func convert(e event, userTZ string, newID func() string) (planner.Item, string)
 
 	minutes := 0
 	if p, ok := e.first("DTEND"); ok {
-		end, err := parseTime(p, userTZ)
+		end, err := parseTime(p, local)
 		if err != nil {
-			return it, "bad_date"
+			return it, start.zone, "bad_date"
 		}
 		minutes = int(end.time().Sub(start.time()).Minutes())
 	} else if p, ok := e.first("DURATION"); ok {
 		if minutes, ok = parseDuration(p.value); !ok {
-			return it, "bad_date"
+			return it, start.zone, "bad_date"
 		}
 	}
 	it.Duration = max(minutes, 15)
@@ -246,33 +261,46 @@ func convert(e event, userTZ string, newID func() string) (planner.Item, string)
 	}
 
 	if len(e["RRULE"]) > 1 || len(e["RDATE"]) > 0 {
-		return it, "unsupported_repeat"
+		return it, start.zone, "unsupported_repeat"
 	}
 	if rule, ok := e.first("RRULE"); ok {
 		if it.Recurrence, ok = parseRule(rule.value, start); !ok {
-			return it, "unsupported_repeat"
+			return it, start.zone, "unsupported_repeat"
+		}
+		if !start.allDay && !shiftable(it.Recurrence, start) {
+			return it, start.zone, "unsupported_repeat"
 		}
 		for _, p := range e["EXDATE"] {
 			for value := range strings.SplitSeq(p.value, ",") {
-				t, err := parseTime(property{p.params, value}, userTZ)
+				t, err := parseTime(property{p.params, value}, local)
 				if err != nil {
-					return it, "bad_date"
+					return it, start.zone, "bad_date"
 				}
-				cancel(&it, t)
+				cancel(&it, t, start.zone)
 			}
 		}
 	}
 	if err := it.Normalize(); err != nil {
-		return it, "invalid_event"
+		return it, start.zone, "invalid_event"
 	}
-	return it, ""
+	return it, start.zone, ""
 }
 
-func cancel(it *planner.Item, t moment) {
+func cancel(it *planner.Item, t moment, zone *time.Location) {
 	if it.Occurrences == nil {
 		it.Occurrences = map[string]planner.Occurrence{}
 	}
-	it.Occurrences[t.in(it.TZ)[:10]] = planner.Occurrence{Cancelled: true}
+	it.Occurrences[t.in(zone)[:10]] = planner.Occurrence{Cancelled: true}
+}
+
+// shiftable, Türkiye saatine çevrilince günü değişen serinin aynı günleri verip vermeyeceğini söyler.
+// Ay sonuna denk gelen aylık ve birden çok günlü iki haftada bir tekrarlar kaydırılınca bozulur.
+func shiftable(r *planner.Recurrence, start moment) bool {
+	if planner.Convert(start.local, start.zone)[:10] == start.local[:10] {
+		return true
+	}
+	day, _ := strconv.Atoi(start.local[8:10])
+	return !(r.Freq == "monthly" && (day < 2 || day > 27)) && !(r.Freq == "weekly" && r.Interval > 1 && len(r.Weekdays) > 1)
 }
 
 var weekdays = map[string]int{"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
@@ -302,13 +330,13 @@ func parseRule(value string, start moment) (*planner.Recurrence, bool) {
 				return nil, false
 			}
 		case "UNTIL":
-			until, err := parseTime(property{value: v}, start.tz)
+			until, err := parseTime(property{value: v}, start.zone)
 			if err != nil {
 				return nil, false
 			}
-			local := until.in(start.tz)
-			r.Until = local[:10]
-			if !until.allDay && !start.allDay && local[11:] < start.local[11:] {
+			untilAt := until.in(start.zone)
+			r.Until = untilAt[:10]
+			if !until.allDay && !start.allDay && untilAt[11:] < start.local[11:] {
 				t, _ := time.Parse(planner.DateLayout, r.Until)
 				r.Until = t.AddDate(0, 0, -1).Format(planner.DateLayout)
 			}

@@ -11,7 +11,6 @@ type User struct {
 	ID           string
 	Email        string
 	PasswordHash string
-	TZ           string
 }
 
 type Category struct {
@@ -21,11 +20,33 @@ type Category struct {
 	Version int    `json:"version"`
 }
 
-func (s *Store) CreateUser(ctx context.Context, email, hash, tz string) error {
-	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO users (id, email, password_hash, tz, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-		NewID(), email, hash, tz, time.Now().Unix())
-	return requireRow(res, err, ErrExists)
+// presets yeni hesabın hazır kategorileridir. Arayüzdeki öneriler (tr.ts) ile aynıdır.
+var presets = []Category{
+	{Name: "Okul", Color: "blue"}, {Name: "İş", Color: "violet"}, {Name: "Kişisel", Color: "green"},
+	{Name: "Sağlık", Color: "amber"}, {Name: "Acil", Color: "red"},
+}
+
+func (s *Store) CreateUser(ctx context.Context, email, hash string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		id := NewID()
+		res, err := tx.ExecContext(ctx,
+			"INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+			id, email, hash, time.Now().Unix())
+		if err := requireRow(res, err, ErrExists); err != nil {
+			return err
+		}
+		return addPresets(ctx, tx, id)
+	})
+}
+
+func addPresets(ctx context.Context, tx *sql.Tx, userID string) error {
+	for _, c := range presets {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO categories (id, user_id, name, color, version) VALUES (?, ?, ?, ?, 1)",
+			NewID(), userID, c.Name, c.Color); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetPassword parolayı değiştirir ve açık bütün oturumları kapatır.
@@ -42,7 +63,7 @@ func (s *Store) SetPassword(ctx context.Context, email, hash string) error {
 
 func scanUser(row *sql.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.TZ)
+	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -50,7 +71,7 @@ func scanUser(row *sql.Row) (User, error) {
 }
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, email, password_hash, tz FROM users WHERE email = ?", email))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, email, password_hash FROM users WHERE email = ?", email))
 }
 
 func (s *Store) CreateSession(ctx context.Context, userID string, tokenHash []byte, expires time.Time) error {
@@ -61,7 +82,7 @@ func (s *Store) CreateSession(ctx context.Context, userID string, tokenHash []by
 
 func (s *Store) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.email, u.password_hash, u.tz FROM sessions s JOIN users u ON u.id = s.user_id
+		SELECT u.id, u.email, u.password_hash FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now.Unix()))
 }
 
@@ -86,6 +107,18 @@ func (s *Store) Categories(ctx context.Context, userID string) ([]Category, erro
 		list = append(list, c)
 	}
 	return list, rows.Err()
+}
+
+// LastCategory en son eklenen öğenin kategorisidir; yoksa boştur. Dosyadan aktarılanlar sayılmaz.
+// rowid eklenme sırasını verir: güncelleme (ON CONFLICT DO UPDATE) onu değiştirmez.
+func (s *Store) LastCategory(ctx context.Context, userID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(category_id, '') FROM items
+		WHERE user_id = ? AND deleted_at = 0 AND ical_uid IS NULL ORDER BY rowid DESC LIMIT 1`, userID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
 }
 
 func (s *Store) CreateCategory(ctx context.Context, userID, name, color string) (Category, error) {

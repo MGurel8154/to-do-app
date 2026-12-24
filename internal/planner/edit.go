@@ -36,20 +36,20 @@ func set[T any](target *T, value *T) {
 	}
 }
 
-// New, userTZ bölgesindeki kullanıcı için yeni öğe kurar.
-func New(p Patch, userTZ string, newID func() string) (Item, error) {
-	it := Item{ID: newID(), Kind: KindTask, TZ: userTZ, Reminders: DefaultReminders()}
-	if err := it.apply(p, "", userTZ, newID); err != nil {
+// New, varsayılan hatırlatmalarla yeni öğe kurar.
+func New(p Patch, newID func() string) (Item, error) {
+	it := Item{ID: newID(), Kind: KindTask, Reminders: DefaultReminders()}
+	if err := it.apply(p, "", newID); err != nil {
 		return Item{}, err
 	}
 	return it, it.Normalize()
 }
 
 // Edit değişikliği kapsamına göre uygular ve yazılması gereken öğeleri döndürür.
-func Edit(it Item, p Patch, scope Scope, date, userTZ string, newID func() string) ([]Item, error) {
+func Edit(it Item, p Patch, scope Scope, date string, newID func() string) ([]Item, error) {
 	it = it.Clone()
 	if it.Recurrence == nil {
-		if err := it.apply(p, "", userTZ, newID); err != nil {
+		if err := it.apply(p, "", newID); err != nil {
 			return nil, err
 		}
 		return []Item{it}, it.Normalize()
@@ -63,7 +63,7 @@ func Edit(it Item, p Patch, scope Scope, date, userTZ string, newID func() strin
 
 	switch scope {
 	case ScopeAll:
-		if err := it.apply(p, date, userTZ, newID); err != nil {
+		if err := it.apply(p, date, newID); err != nil {
 			return nil, err
 		}
 		return []Item{it}, it.Normalize()
@@ -73,7 +73,7 @@ func Edit(it Item, p Patch, scope Scope, date, userTZ string, newID func() strin
 			return nil, ErrRepeatThis
 		}
 		single := it.detach(date, newID)
-		if err := single.apply(p, "", userTZ, newID); err != nil {
+		if err := single.apply(p, "", newID); err != nil {
 			return nil, err
 		}
 		it.setOccurrence(date, Occurrence{Cancelled: true})
@@ -94,7 +94,7 @@ func Edit(it Item, p Patch, scope Scope, date, userTZ string, newID func() strin
 			}
 		}
 		it.Recurrence.Until, it.Recurrence.Count = shiftDate(date, -1), 0
-		if err := next.apply(p, date, userTZ, newID); err != nil {
+		if err := next.apply(p, date, newID); err != nil {
 			return nil, err
 		}
 		return []Item{it, next}, next.Normalize()
@@ -103,7 +103,7 @@ func Edit(it Item, p Patch, scope Scope, date, userTZ string, newID func() strin
 }
 
 // apply yamayı uygular. date doluysa Start o tekrarın yeni yeridir ve seri aynı miktarda kayar.
-func (it *Item) apply(p Patch, date, userTZ string, newID func() string) error {
+func (it *Item) apply(p Patch, date string, newID func() string) error {
 	set(&it.Kind, p.Kind)
 	set(&it.Title, p.Title)
 	set(&it.Note, p.Note)
@@ -115,7 +115,7 @@ func (it *Item) apply(p Patch, date, userTZ string, newID func() string) error {
 		if *p.Deadline != "" && !validDeadline(*p.Deadline) {
 			return ErrInvalid
 		}
-		it.Deadline = Convert(*p.Deadline, userTZ, it.TZ)
+		it.Deadline = *p.Deadline
 	}
 	if p.Subtasks != nil {
 		it.Subtasks = slices.Clone(*p.Subtasks)
@@ -130,18 +130,12 @@ func (it *Item) apply(p Patch, date, userTZ string, newID func() string) error {
 	}
 	if p.Reminders != nil {
 		it.Reminders = slices.Clone(*p.Reminders)
-		for i, r := range it.Reminders {
-			it.Reminders[i].At = Convert(r.At, userTZ, it.TZ)
-		}
 	}
 	if p.Start != nil {
 		start := *p.Start
 		if start != "" {
 			if _, err := time.Parse(LocalLayout, start); err != nil {
 				return ErrInvalid
-			}
-			if !it.AllDay {
-				start = Convert(start, userTZ, it.TZ)
 			}
 		}
 		if date != "" && start != "" {

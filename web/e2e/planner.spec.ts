@@ -32,7 +32,7 @@ test('kopyala, yapıştır, sil ve art arda geri al', async ({ page }) => {
 })
 
 test('saatsiz görev eklenir, takvime sürüklenir', async ({ page }) => {
-  await page.getByPlaceholder('Görev ekle').fill('Fatura öde')
+  await page.getByPlaceholder('Yeni görev').fill('Fatura öde')
   await page.keyboard.press('Enter')
   const row = page.locator('.task', { hasText: 'Fatura öde' })
   await expect(row).toHaveCount(1)
@@ -50,7 +50,7 @@ test('saatsiz görev takvime konmadan tamamlanır', async ({ page }) => {
   await add(page, { title: 'Ekmek al' })
   await reload(page)
   await page.locator('.task .check').click()
-  await expect(page.locator('.completed')).toContainText('Ekmek al')
+  await expect(page.locator('.section.completed')).toContainText('Ekmek al')
   expect((await entries(page))[0].done).toBe(true)
 })
 
@@ -82,7 +82,7 @@ test('formdan tekrarlı görev kurulur, vazgeçilen değişiklik uygulanmaz', as
   await page.mouse.dblclick(box.x + 40, box.y + 10 * 64 + 4)
   const dialog = page.getByRole('dialog', { name: 'Yeni öğe' })
   await dialog.getByLabel('Başlık').fill('Ders')
-  await dialog.getByLabel('Saat', { exact: true }).fill('10:05')
+  await dialog.getByLabel('Başlangıç', { exact: true }).fill('10:05')
   await dialog.getByLabel('Tekrar', { exact: true }).selectOption('weekly')
   await dialog.getByText('Per', { exact: true }).click()
   await dialog.getByRole('button', { name: 'Alt görev ekle' }).click()
@@ -106,7 +106,7 @@ test('deadline takvimde görünür ve oradan tamamlanır', async ({ page }) => {
   await reload(page)
   await expect(page.locator('.chip.deadline')).toContainText('Rapor')
   await expect(page.locator('.deadline-line')).toContainText('12:30 Başvuru')
-  await expect(page.locator('.tasks section').first()).toContainText('Eski iş')
+  await expect(page.locator('.section.overdue')).toContainText('Eski iş')
   await page.locator('.chip .check').click()
   await expect(page.locator('.chip')).toHaveClass(/done/)
 })
@@ -116,7 +116,7 @@ test('.ics önizlenir, aktarılır ve ikinci kez kopya oluşturmaz', async ({ pa
   const text = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e2e\r\nSUMMARY:Diş hekimi\r\nDTSTART;TZID=Europe/Istanbul:${date}T150000\r\nDTEND;TZID=Europe/Istanbul:${date}T160000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:bad\r\nSUMMARY:Garip tekrar\r\nDTSTART:${date}T100000Z\r\nRRULE:FREQ=MONTHLY;BYDAY=1TU\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
   const file = { name: 'takvim.ics', mimeType: 'text/calendar', buffer: Buffer.from(text) }
   const open = async () => {
-    await page.getByText('Menü').click()
+    await page.locator('.menu summary').click()
     await page.getByRole('button', { name: '.ics aktar' }).click()
     await page.locator('input[type=file]').setInputFiles(file)
   }
@@ -133,16 +133,17 @@ test('kategori oluşturulur ve öğeye atanır', async ({ page }) => {
   const id = await add(page, { title: 'Sunum', start: `${day(0)}T09:00` })
   await reload(page)
   await page.locator(`[data-id="${id}"]`).dblclick()
-  await page.getByRole('button', { name: 'Kategorileri düzenle' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kategorileri düzenle' }).click()
   const dialog = page.getByRole('dialog', { name: 'Kategoriler' })
-  await dialog.getByLabel('Kategori adı').last().fill('Okul')
-  await dialog.getByLabel('Renk').last().selectOption('violet')
-  await dialog.getByRole('button', { name: 'Ekle' }).click()
-  await expect(dialog.getByLabel('Kategori adı')).toHaveCount(2)
-  await dialog.getByRole('button', { name: 'Kapat' }).click()
-  await page.getByLabel('Kategori', { exact: true }).selectOption({ label: 'Okul' })
+  const count = await dialog.getByLabel('Kategori adı').count()
+  await dialog.getByLabel('Kategori adı').last().fill('Kulüp')
+  await dialog.locator('.swatches').last().getByTitle('Kırmızı').click()
+  await dialog.getByRole('button', { name: 'Ekle', exact: true }).click()
+  await expect(dialog.getByLabel('Kategori adı')).toHaveCount(count + 1)
+  await dialog.getByRole('button', { name: 'Kapat', exact: true }).click()
+  await page.getByLabel('Kategori', { exact: true }).selectOption({ label: 'Kulüp' })
   await page.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(page.locator(`[data-id="${id}"]`)).toHaveClass(/violet/)
+  await expect(page.locator(`[data-id="${id}"]`)).toHaveClass(/red/)
 })
 
 test('uzun tüm gün başlıkları gün adlarını sütunlardan kaydırmaz', async ({ page }) => {

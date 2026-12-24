@@ -27,14 +27,16 @@ export type Entry = {
   subtasks: Subtask[]
   recurrence: Recurrence | null
   reminders: Reminder[]
+  position: number
   version: number
 }
 
-export type Color = 'green' | 'blue' | 'amber' | 'rose' | 'violet' | 'gray'
-export const colors: Color[] = ['green', 'blue', 'amber', 'rose', 'violet', 'gray']
+export type Color = 'red' | 'amber' | 'green' | 'blue' | 'violet' | 'rose' | 'gray'
+export const colors: Color[] = ['red', 'amber', 'green', 'blue', 'violet', 'rose', 'gray']
 export type Category = { id: string; name: string; color: Color; version: number }
-export type View = { entries: Entry[]; categories: Category[] }
-export type User = { email: string; tz: string }
+export type View = { entries: Entry[]; today: Entry[]; categories: Category[]; lastCategoryId: string }
+export type Trashed = { id: string; title: string; start: string; allDay: boolean; repeats: boolean; deletedOn: string }
+export type User = { email: string }
 export type Result = { undoId: number; versions: Record<string, number> }
 
 export type Patch = Partial<
@@ -91,6 +93,10 @@ export const api = {
   setDone: (e: Entry, done: boolean) => call<Result>('POST', `/items/${e.id}/done`, { occurrence: e.occurrence, done }),
   setSubtaskDone: (e: Entry, subtask: string, done: boolean) =>
     call<Result>('POST', `/items/${e.id}/subtasks/${subtask}`, { occurrence: e.occurrence, done }),
+  move: (id: string, after: string) => call<Result>('POST', `/items/${id}/move`, { after }),
+  restore: (id: string) => call<Result>('POST', `/items/${id}/restore`),
+  trash: () => call<Trashed[]>('GET', '/trash'),
+  search: (query: string) => call<Entry[]>('GET', `/search?q=${encodeURIComponent(query)}`),
   undo: (id: number) => call<Result>('POST', `/undo/${id}`),
   createCategory: (name: string, color: Color) => call<Category>('POST', '/categories', { name, color }),
   updateCategory: (id: string, name: string, color: Color) => call<void>('PUT', `/categories/${id}`, { name, color }),

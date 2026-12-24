@@ -21,7 +21,11 @@ var schema string
 
 // migrations sırayla uygulanır; uygulanan sayısı PRAGMA user_version'da durur.
 // Yayımlanmış bir adım değiştirilmez, sona yenisi eklenir.
-var migrations = []string{schema}
+var migrations = []func(*Store, *sql.Tx) error{
+	func(_ *Store, tx *sql.Tx) error { _, err := tx.Exec(schema); return err },
+	fixedZone,
+	func(_ *Store, tx *sql.Tx) error { return addPosition(tx) },
+}
 
 var (
 	ErrNotFound = errors.New("not_found")
@@ -53,6 +57,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db}
+	if err := s.backupBeforeMigration(path); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("yedek alınamadı: %w", err)
+	}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, err
@@ -72,7 +80,7 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("veritabanı sürümü (%d) bu programdan yeni", version)
 		}
 		for _, step := range migrations[version:] {
-			if _, err := tx.Exec(step); err != nil {
+			if err := step(s, tx); err != nil {
 				return err
 			}
 		}

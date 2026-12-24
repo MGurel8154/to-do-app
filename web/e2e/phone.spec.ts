@@ -1,10 +1,10 @@
 import { expect, type CDPSession, type Page } from '@playwright/test'
-import { nowIn } from '../src/time.ts'
-import { add, entries, reload, test } from './helpers.ts'
+import { nowLocal } from '../src/time.ts'
+import { add, entries, reload, showView, test } from './helpers.ts'
 
 test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
 
-const today = nowIn('Europe/Istanbul').slice(0, 10)
+const today = nowLocal().slice(0, 10)
 
 async function touch(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) {
   await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
@@ -24,6 +24,7 @@ async function swipe(page: Page, x: number, y: number, dy: number, holdMs: numbe
 test('gün görünümü açılır; kaydırma taşımaz, basılı tutmak taşır', async ({ page }) => {
   const id = await add(page, { title: 'Toplantı', start: `${today}T11:00`, duration: 60 })
   await reload(page)
+  await showView(page, 'Gün')
   await expect(page.locator('.day')).toHaveCount(1)
   const item = page.locator(`[data-id="${id}"]`)
   const scroller = page.locator('.scroller')
@@ -42,6 +43,7 @@ test('gün görünümü açılır; kaydırma taşımaz, basılı tutmak taşır'
 test('dokununca tutamaçlar ve menü çıkar, menüden kopyalanır', async ({ page }) => {
   const id = await add(page, { title: 'Yürüyüş', start: `${today}T10:00`, duration: 60 })
   await reload(page)
+  await showView(page, 'Gün')
   const item = page.locator(`[data-id="${id}"]`)
   await item.tap()
   await expect(item.locator('.handle.end')).toBeVisible()
@@ -58,7 +60,7 @@ test('dokununca tutamaçlar ve menü çıkar, menüden kopyalanır', async ({ pa
 
 test('sayfa yana taşmaz, görevler ayrı sekmededir', async ({ page }) => {
   await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
-  await expect(page.getByPlaceholder('Görev ekle')).toBeVisible()
+  await expect(page.getByPlaceholder('Yeni görev')).toBeVisible()
   await expect(page.locator('.calendar')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

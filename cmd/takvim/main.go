@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -27,7 +28,7 @@ import (
 
 const usage = `Kullanım:
   takvim serve    [-db dosya] [-addr 127.0.0.1:8080]
-  takvim user add [-db dosya] -email adres [-tz Europe/Istanbul]
+  takvim user add [-db dosya] -email adres
   takvim passwd   [-db dosya] -email adres`
 
 func main() {
@@ -46,19 +47,28 @@ func run(args []string) error {
 
 	flags := flag.NewFlagSet(command, flag.ExitOnError)
 	db := flags.String("db", defaultDB(), "veritabanı dosyası")
-	var addr, email, tz string
+	var addr, email string
 	switch command {
 	case "serve":
 		flags.StringVar(&addr, "addr", "127.0.0.1:8080", "dinlenecek adres")
 	case "user add":
 		flags.StringVar(&email, "email", "", "e-posta")
-		flags.StringVar(&tz, "tz", "Europe/Istanbul", "saat dilimi")
 	case "passwd":
 		flags.StringVar(&email, "email", "", "e-posta")
 	default:
 		return errors.New("bilinmeyen komut\n" + usage)
 	}
 	flags.Parse(rest)
+
+	// Adres veritabanından önce alınır: eski sürüm hâlâ çalışıyorsa veriler onun altından yükseltilmez.
+	var listener net.Listener
+	if command == "serve" {
+		var err error
+		if listener, err = net.Listen("tcp", addr); err != nil {
+			return err
+		}
+		defer listener.Close()
+	}
 
 	st, err := store.Open(*db)
 	if err != nil {
@@ -67,9 +77,9 @@ func run(args []string) error {
 	defer st.Close()
 
 	if command == "serve" {
-		return serve(st, addr)
+		return serve(st, listener)
 	}
-	return account(st, command, strings.TrimSpace(email), tz)
+	return account(st, command, strings.TrimSpace(email))
 }
 
 func defaultDB() string {
@@ -81,14 +91,9 @@ func defaultDB() string {
 	return filepath.Join(base, "takvim", "takvim.db")
 }
 
-func account(st *store.Store, command, email, tz string) error {
+func account(st *store.Store, command, email string) error {
 	if !strings.Contains(email, "@") {
 		return errors.New("-email gerekli")
-	}
-	if tz != "" {
-		if _, err := time.LoadLocation(tz); err != nil {
-			return err
-		}
 	}
 	password, err := readPassword()
 	if err != nil {
@@ -104,7 +109,7 @@ func account(st *store.Store, command, email, tz string) error {
 			return errors.New("böyle bir hesap yok")
 		}
 	} else {
-		err = st.CreateUser(context.Background(), email, hash, tz)
+		err = st.CreateUser(context.Background(), email, hash)
 		if errors.Is(err, store.ErrExists) {
 			return errors.New("bu e-postayla hesap zaten var")
 		}
@@ -142,7 +147,7 @@ func readPassword() (string, error) {
 	return first, err
 }
 
-func serve(st *store.Store, addr string) error {
+func serve(st *store.Store, listener net.Listener) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -160,12 +165,12 @@ func serve(st *store.Store, addr string) error {
 	}()
 
 	srv := &http.Server{
-		Addr: addr, Handler: server.New(st, web.Files()),
+		Handler:           server.New(st, web.Files()),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
 	}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	slog.Info("takvim çalışıyor", "adres", "http://"+addr)
+	go func() { failed <- srv.Serve(listener) }()
+	slog.Info("takvim çalışıyor", "adres", "http://"+listener.Addr().String())
 	select {
 	case err := <-failed:
 		return err

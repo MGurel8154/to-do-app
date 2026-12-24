@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, ApiError, entryKey, type Entry, type Patch, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
-import { CategoryDialog, ImportDialog, ScopeDialog } from './dialogs.tsx'
+import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
 import { changedFields, copyFields, toFields, type Draft } from './draft.ts'
 import { Editor } from './Editor.tsx'
+import { Icon } from './Icon.tsx'
 import { Login } from './Login.tsx'
+import { addMonths, monthGrid } from './month.ts'
+import { Month } from './Month.tsx'
+import { SearchDialog } from './Search.tsx'
+import { Sidebar } from './Sidebar.tsx'
+import { useStored } from './stored.ts'
 import { TaskList } from './TaskList.tsx'
-import { clock, DAY, formatDay, fromDay, fromMinutes, monday, nowIn, toDay, toMinutes, weekday } from './time.ts'
+import { clock, DAY, formatDay, fromDay, fromMinutes, minuteOfDay, monday, nowLocal, toDay, toMinutes, weekday } from './time.ts'
 import { errorText, tr } from './tr.ts'
 import { usePlanner } from './usePlanner.ts'
 
-const PHONE = '(max-width: 760px)'
+type Mode = 'month' | 'week' | 'day'
+type Clipboard = { fields: Patch; minute: number }
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
@@ -33,7 +40,7 @@ export function App() {
 
 type Question = { deleting: boolean; allowThis: boolean; resolve: (scope: Scope | null) => void }
 
-function blankEntry(at: number): Entry {
+function blankEntry(at: number, categoryId: string, duration = 60): Entry {
   return {
     id: '',
     occurrence: '',
@@ -41,9 +48,9 @@ function blankEntry(at: number): Entry {
     title: '',
     note: '',
     priority: 0,
-    categoryId: '',
+    categoryId,
     start: fromMinutes(at),
-    duration: 60,
+    duration,
     allDay: false,
     deadline: '',
     done: false,
@@ -55,34 +62,123 @@ function blankEntry(at: number): Entry {
       { anchor: 'deadline', minutes: 2 * DAY, at: '' },
       { anchor: 'deadline', minutes: DAY, at: '' },
     ],
+    position: 0,
     version: 0,
   }
 }
 
 function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
-  const [now, setNow] = useState(() => toMinutes(nowIn(user.tz)))
-  const [mode, setMode] = useState<'week' | 'day'>(() => (matchMedia(PHONE).matches ? 'day' : 'week'))
+  const [now, setNow] = useState(() => toMinutes(nowLocal()))
+  const [mode, setMode] = useState<Mode>('month')
   const [anchor, setAnchor] = useState(() => Math.floor(now / DAY))
   const [tab, setTab] = useState<'calendar' | 'tasks'>('calendar')
   const [selection, setSelection] = useState<Selection>(null)
-  const [clipboard, setClipboard] = useState<Patch | null>(null)
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
-  const [dialog, setDialog] = useState<'categories' | 'import' | null>(null)
+  const [dialog, setDialog] = useState<'categories' | 'import' | 'search' | 'trash' | null>(null)
+  const [hidden, setHidden] = useStored<string[]>('hidden', [])
+  const [reveal, setReveal] = useState<Entry | null>(null)
   const calendar = useRef<CalendarHandle>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  const hoverDay = useRef<number | null>(null)
+  const menu = useRef<HTMLDetailsElement>(null)
 
-  const firstDay = mode === 'week' ? monday(anchor) : anchor
-  const dayCount = mode === 'week' ? 7 : 1
+  const today = Math.floor(now / DAY)
+  const month = monthGrid(anchor)
+  const firstDay = mode === 'month' ? month.first : mode === 'week' ? monday(anchor) : anchor
+  const dayCount = mode === 'month' ? month.weeks * 7 : mode === 'week' ? 7 : 1
   const planner = usePlanner(fromDay(firstDay), fromDay(firstDay + dayCount), onSignedOut)
-  const { view, run, undo, preview, target, refresh, toast, setToast } = planner
+  const { view, run, undo, redo, history, preview, target, refresh, toast, setToast } = planner
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(toMinutes(nowIn(user.tz))), 30_000)
+    const timer = setInterval(() => setNow(toMinutes(nowLocal())), 30_000)
     return () => clearInterval(timer)
-  }, [user.tz])
+  }, [])
 
-  const selected = selection?.type === 'entry' ? view.entries.find((e) => entryKey(e) === selection.key) : undefined
+  // Yeni dönem, gidilen yönden kayarak gelir; görünüm değişince yalnızca belirir.
+  const shown = useRef({ mode, firstDay })
+  useLayoutEffect(() => {
+    const before = shown.current
+    shown.current = { mode, firstDay }
+    if (before.mode === mode && before.firstDay === firstDay) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const shift = before.mode === mode ? Math.sign(firstDay - before.firstDay) * 70 : 0
+    const from = shift ? `translateX(${shift}px)` : 'scale(0.94)'
+    pane.current!.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+  }, [mode, firstDay])
+
+  useEffect(() => {
+    const close = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && menu.current?.removeAttribute('open')
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [])
+
+  const known = new Set(view.categories.map((c) => c.id))
+  const categoryOf = (id = '') => (known.has(id) ? id : '')
+  const visible = (e: Entry) => !hidden.includes(categoryOf(e.categoryId))
+  const entries = view.entries.filter(visible)
+  const lastCategoryId = categoryOf(view.lastCategoryId)
+
+  const selected = selection?.type === 'entry' ? entries.find((e) => entryKey(e) === selection.key) : undefined
   const slot = selection?.type === 'slot' ? selection.at : null
+
+  function changeMode(next: Mode) {
+    if (next === mode) return
+    // Aydan daha dar görünüme geçerken seçili öğenin günü, yoksa bugün, yoksa ayın ilk günü açılır.
+    if (mode === 'month') {
+      if (selected?.start) setAnchor(toDay(selected.start))
+      else setAnchor(today >= month.from && today < month.to ? today : month.from)
+    }
+    if (slot !== null) setSelection(null)
+    setMode(next)
+  }
+  const move = (direction: 1 | -1) => setAnchor(mode === 'month' ? addMonths(anchor, direction) : anchor + direction * dayCount)
+
+  /** Yeni öğe gizli bir kategorideyse eklenince kaybolmuş gibi görünmesin. */
+  async function create(fields: Patch, text: string): Promise<boolean> {
+    const ok = await run(() => api.create(fields), text)
+    const id = categoryOf(fields.categoryId)
+    if (ok && hidden.includes(id)) setHidden(hidden.filter((h) => h !== id))
+    return ok
+  }
+
+  /** Aramada seçileni takvimde gösterir; takvimde yeri yoksa düzenleme penceresini açar. */
+  function show(entry: Entry) {
+    setDialog(null)
+    const id = categoryOf(entry.categoryId)
+    if (hidden.includes(id)) setHidden(hidden.filter((h) => h !== id))
+    const at = entry.start || entry.deadline
+    if (!at) return setEditing(entry)
+    setTab('calendar')
+    setAnchor(toDay(at))
+    setSelection({ type: 'entry', key: entryKey(entry) })
+    setReveal(entry)
+    setTimeout(() => setReveal(null), 5000) // gelmezse (ör. bu arada silindiyse) beklemeyi bırakır
+  }
+  // Öğe, gidilen dönemin verisi gelince ekrana çıkar; o zaman görünür yere kaydırılır.
+  useEffect(() => {
+    if (!reveal || mode === 'month') return
+    const element = pane.current!.querySelector(`[data-id="${reveal.id}"][data-occurrence="${reveal.occurrence}"]`)
+    if (!element) return
+    element.scrollIntoView({ block: 'center', inline: 'nearest' })
+    setReveal(null)
+  })
+
+  /** Saatsiz listede öğeyi after'ın altına (null ise en üste) taşır. */
+  function sort(entry: Entry, after: Entry | null, before: Entry | null) {
+    const low = after?.position ?? 0
+    preview(entry, { position: before ? (low + before.position) / 2 : low + 1 })
+    void run(() => api.move(entry.id, after?.id ?? ''), tr.done.sorted)
+  }
+
+  function openNew(at: number, duration?: number) {
+    setEditing(blankEntry(at, lastCategoryId, duration))
+  }
+  function openNewOn(day: number) {
+    const nextHour = Math.min(23, Math.floor(minuteOfDay(now) / 60) + 1)
+    openNew(day * DAY + (day === today ? nextHour : 9) * 60)
+  }
 
   /** Tek öğede sormadan, seride kullanıcıya sorarak kapsamı belirler. */
   function askScope(entry: Entry, deleting: boolean, allowThis = true): Promise<Scope | null> {
@@ -94,8 +190,14 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
     setQuestion(null)
   }
 
-  async function drop(entry: Entry, start: number, duration: number) {
-    const changes = { start: fromMinutes(start), duration, allDay: false }
+  /** Ay görünümünde gün değişir, saat aynı kalır. Saatsiz görev o güne tüm gün olarak konur. */
+  function dropOnDay(entry: Entry, day: number, grabbed: number | null) {
+    if (!entry.start) return reschedule(entry, { start: `${fromDay(day)}T00:00`, duration: DAY, allDay: true })
+    const start = toMinutes(entry.start) + (day - (grabbed ?? toDay(entry.start))) * DAY
+    if (fromMinutes(start) !== entry.start) return reschedule(entry, { start: fromMinutes(start) })
+  }
+
+  async function reschedule(entry: Entry, changes: Pick<Patch, 'start' | 'duration' | 'allDay'>) {
     preview(entry, changes)
     const scope = await askScope(entry, false)
     if (scope === null) return void refresh()
@@ -107,6 +209,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
     if (scope === null) return false
     setSelection(null)
     return run(() => api.remove(entry.id, target(entry, scope)), tr.done.removed)
+  }
+
+  async function removeEdited(entry: Entry) {
+    if (await remove(entry)) setEditing(null)
   }
 
   function toggle(entry: Entry) {
@@ -121,20 +227,20 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   }
 
   function copy(entry: Entry) {
-    setClipboard(copyFields(entry))
-    setToast({ text: tr.done.copied })
+    setClipboard({ fields: copyFields(entry), minute: entry.start ? minuteOfDay(toMinutes(entry.start)) : 9 * 60 })
+    setToast({ text: mode === 'month' && matchMedia('(hover: hover)').matches ? tr.done.copiedInMonth : tr.done.copied })
   }
 
   function paste(at: number) {
     if (!clipboard) return
-    const start = clipboard.allDay ? `${fromMinutes(at).slice(0, 10)}T00:00` : fromMinutes(at)
-    void run(() => api.create({ ...clipboard, start }), tr.done.pasted)
+    const start = clipboard.fields.allDay ? `${fromMinutes(at).slice(0, 10)}T00:00` : fromMinutes(at)
+    void create({ ...clipboard.fields, start }, tr.done.pasted)
   }
 
   async function save(entry: Entry, draft: Draft): Promise<boolean> {
     let ok: boolean
     if (!entry.id) {
-      ok = await run(() => api.create(toFields(draft)), tr.done.created)
+      ok = await create(toFields(draft), tr.done.created)
     } else {
       const changes = changedFields(entry, draft)
       if (Object.keys(changes).length > 0) {
@@ -151,11 +257,26 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const shortcut = useRef<(e: KeyboardEvent) => void>(() => {})
   shortcut.current = (e) => {
     const focus = e.target as HTMLElement
-    if (editing || question || dialog || focus.closest('input, textarea, select')) return
+    if (editing?.id && !question && !dialog && e.key === 'Delete' && !e.repeat) {
+      // Yazı yazılan kutuda Delete harf siler.
+      if (focus.closest('textarea, select, input:not([type=checkbox], [type=radio])')) return
+      e.preventDefault()
+      return void removeEdited(editing)
+    }
+    if (editing || question || dialog) return
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      return setDialog('search')
+    }
+    if (focus.closest('input, textarea, select')) return
     const key = e.key.toLowerCase()
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-      if (key === 'c' && selected && !getSelection()?.toString()) copy(selected)
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (e.shiftKey) {
+        if (key !== 'z') return
+        void redo()
+      } else if (key === 'c' && selected && !getSelection()?.toString()) copy(selected)
       else if (key === 'v' && clipboard && slot !== null) paste(slot)
+      else if (key === 'v' && clipboard && mode === 'month' && hoverDay.current !== null) paste(hoverDay.current * DAY + clipboard.minute)
       else if (key === 'z') void undo()
       else return
       e.preventDefault()
@@ -171,91 +292,128 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   }, [])
 
   const heading =
-    mode === 'week'
-      ? formatDay(firstDay + 3, tr.locale, { month: 'long', year: 'numeric' })
+    mode !== 'day'
+      ? formatDay(mode === 'month' ? month.from : firstDay + 3, tr.locale, { month: 'long', year: 'numeric' })
       : formatDay(anchor, tr.locale, { day: 'numeric', month: 'long', weekday: 'long' })
 
   return (
     <div className={`app tab-${tab}`}>
       <nav className="toolbar">
-        <h1>{heading}</h1>
         <div className="group">
-          <button type="button" aria-label={tr.previous} onClick={() => setAnchor(anchor - dayCount)}>
-            ‹
+          <button type="button" className="icon-button" aria-label={tr.previous} title={tr.previous} onClick={() => move(-1)}>
+            <Icon name="left" />
           </button>
-          <button type="button" onClick={() => setAnchor(Math.floor(now / DAY))}>
+          <button type="button" onClick={() => setAnchor(today)}>
             {tr.today}
           </button>
-          <button type="button" aria-label={tr.next} onClick={() => setAnchor(anchor + dayCount)}>
-            ›
+          <button type="button" className="icon-button" aria-label={tr.next} title={tr.next} onClick={() => move(1)}>
+            <Icon name="right" />
           </button>
         </div>
-        <div className="segmented">
-          {(['week', 'day'] as const).map((m) => (
+        <h1>{heading}</h1>
+        <span className="spacer" />
+        <div className="segmented" style={{ ['--at' as string]: (['month', 'week', 'day'] as string[]).indexOf(mode), ['--count' as string]: 3 }}>
+          {(['month', 'week', 'day'] as const).map((m) => (
             <label key={m}>
-              <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+              <input type="radio" name="mode" checked={mode === m} onChange={() => changeMode(m)} />
               <span>{tr[m]}</span>
             </label>
           ))}
         </div>
-        <span className="spacer" />
-        <button type="button" onClick={() => void undo()}>
-          {tr.undo}
+        <button type="button" className="search-button" title={`${tr.search} (Ctrl+K)`} aria-label={tr.search} onClick={() => setDialog('search')}>
+          <Icon name="search" />
+          <kbd>Ctrl K</kbd>
         </button>
-        <details className="menu">
-          <summary>{tr.manageMenu}</summary>
+        <div className="history">
+          <button type="button" className="icon-button" aria-label={tr.undo} title={`${tr.undo} (Ctrl+Z)`} disabled={!history.undo} onClick={() => void undo()}>
+            <Icon name="undo" />
+          </button>
+          <button type="button" className="icon-button" aria-label={tr.redo} title={`${tr.redo} (Ctrl+Shift+Z)`} disabled={!history.redo} onClick={() => void redo()}>
+            <Icon name="redo" />
+          </button>
+        </div>
+        <details className="menu" ref={menu}>
+          <summary aria-label={`${tr.account}: ${user.email}`}>
+            <span className="avatar">{user.email[0].toLocaleUpperCase(tr.locale)}</span>
+            <span className="email">{user.email}</span>
+            <Icon name="down" size={16} />
+          </summary>
           <div onClick={(e) => e.currentTarget.parentElement!.removeAttribute('open')}>
-            <button type="button" onClick={() => setDialog('import')}>
-              {tr.importFile}
-            </button>
+            <p>{user.email}</p>
             <button type="button" onClick={() => setDialog('categories')}>
+              <Icon name="tag" size={16} />
               {tr.categories}
             </button>
+            <button type="button" onClick={() => setDialog('import')}>
+              <Icon name="upload" size={16} />
+              {tr.importFile}
+            </button>
+            <button type="button" onClick={() => setDialog('trash')}>
+              <Icon name="trash" size={16} />
+              {tr.trash}
+            </button>
             <button type="button" onClick={() => void api.logout().then(onSignedOut, () => setToast({ text: tr.errors.offline, error: true }))}>
+              <Icon name="exit" size={16} />
               {tr.signOut}
             </button>
           </div>
         </details>
       </nav>
 
-      <TaskList
-        entries={view.entries}
-        categories={view.categories}
-        onAdd={(title) => run(() => api.create({ title }), tr.done.created)}
-        onOpen={setEditing}
-        onToggle={toggle}
-        onToggleSubtask={toggleSubtask}
-        onDrag={(event, entry) => calendar.current?.schedule(event, entry)}
-      />
-      <div className="calendar-pane">
-        <Calendar
-          ref={calendar}
-          entries={view.entries}
-          categories={view.categories}
-          firstDay={firstDay}
-          dayCount={dayCount}
-          now={now}
-          selection={selection}
-          onSelect={setSelection}
-          onDrop={(entry, start, duration) => void drop(entry, start, duration)}
-          onOpen={setEditing}
-          onCreate={(at) => setEditing(blankEntry(at))}
-          onToggle={toggle}
-        />
+      <Sidebar categories={view.categories} entries={view.entries} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} />
+      <div className="calendar-pane" ref={pane}>
+        {mode === 'month' ? (
+          <Month
+            ref={calendar}
+            entries={entries}
+            categories={view.categories}
+            anchor={anchor}
+            now={now}
+            selection={selection}
+            onSelect={setSelection}
+            onDrop={(entry, day, grabbed) => void dropOnDay(entry, day, grabbed)}
+            onOpen={setEditing}
+            onCreate={openNewOn}
+            onToggle={toggle}
+            onHover={(day) => (hoverDay.current = day)}
+            reveal={reveal && entryKey(reveal)}
+            onRevealed={() => setReveal(null)}
+          />
+        ) : (
+          <Calendar
+            ref={calendar}
+            entries={entries}
+            categories={view.categories}
+            firstDay={firstDay}
+            dayCount={dayCount}
+            now={now}
+            selection={selection}
+            onSelect={setSelection}
+            onDrop={(entry, start, duration) => void reschedule(entry, { start: fromMinutes(start), duration, allDay: false })}
+            onOpen={setEditing}
+            onCreate={openNew}
+            blank={(at) => blankEntry(at, lastCategoryId, 15)}
+            onToggle={toggle}
+          />
+        )}
         {selected && (
           <div className="actions" role="toolbar" aria-label={selected.title}>
             <button type="button" onClick={() => setEditing(selected)}>
+              <Icon name="pencil" size={16} />
               {tr.edit}
             </button>
             <button type="button" onClick={() => copy(selected)}>
+              <Icon name="copy" size={16} />
               {tr.copy}
             </button>
             {selected.kind === 'task' && (
               <button type="button" onClick={() => toggle(selected)}>
+              <Icon name="check" size={16} />
                 {selected.done ? tr.reopen : tr.complete}
               </button>
             )}
             <button type="button" className="danger" onClick={() => void remove(selected)}>
+              <Icon name="trash" size={16} />
               {tr.remove}
             </button>
           </div>
@@ -265,11 +423,13 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             <span>
               {tr.days[weekday(toDay(fromMinutes(slot)))]} {clock(slot)}
             </span>
-            <button type="button" onClick={() => setEditing(blankEntry(slot))}>
+            <button type="button" onClick={() => openNew(slot)}>
+              <Icon name="plus" size={16} />
               {tr.add}
             </button>
             {clipboard && (
               <button type="button" onClick={() => paste(slot)}>
+              <Icon name="paste" size={16} />
                 {tr.paste}
               </button>
             )}
@@ -277,9 +437,24 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         )}
       </div>
 
+      <TaskList
+        entries={entries}
+        today={view.today.filter(visible)}
+        now={now}
+        onSort={sort}
+        categories={view.categories}
+        lastCategoryId={lastCategoryId}
+        onAdd={(fields) => create(fields, tr.done.created)}
+        onOpen={setEditing}
+        onToggle={toggle}
+        onToggleSubtask={toggleSubtask}
+        onDrag={(event, entry) => calendar.current?.schedule(event, entry)}
+      />
+
       <div className="tabs">
         {(['calendar', 'tasks'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+            <Icon name={t === 'calendar' ? 'calendar' : 'list'} size={20} />
             {tr[t]}
           </button>
         ))}
@@ -292,7 +467,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
           isNew={!editing.id}
           categories={view.categories}
           onSave={(draft) => save(editing, draft)}
-          onDelete={() => void remove(editing).then((ok) => ok && setEditing(null))}
+          onDelete={() => void removeEdited(editing)}
           onToggleSubtask={(id, done) => {
             toggleSubtask(editing, id, done)
             // Karşılaştırma tabanı da güncellenir; işaretleme formu "değişmiş" yapmaz.
@@ -303,6 +478,8 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         />
       )}
       {dialog === 'categories' && <CategoryDialog categories={view.categories} planner={planner} onClose={() => setDialog(null)} />}
+      {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
+      {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}
       {question && <ScopeDialog deleting={question.deleting} allowThis={question.allowThis} onPick={answer} onClose={() => answer(null)} />}
 

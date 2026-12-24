@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
-  build: { modulePreload: { polyfill: false } },
+  // CSP data: adreslerine izin vermez; küçük yazı tipi dosyaları gömülmesin.
+  build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } },
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
 })

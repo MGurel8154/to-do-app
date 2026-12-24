@@ -11,13 +11,15 @@ const POLL_MS = 60_000
  * her istek bir öncekinin ürettiği sürümü kullanır.
  */
 export function usePlanner(from: string, to: string, onSignedOut: () => void) {
-  const [view, setView] = useState<View>({ entries: [], categories: [] })
+  const [view, setView] = useState<View>({ entries: [], today: [], categories: [], lastCategoryId: '' })
   const [toast, setToast] = useState<Toast | null>(null)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const pending = useRef(0)
   const request = useRef(0)
   const versions = useRef<Record<string, number>>({})
   const undoStack = useRef<number[]>([])
+  const redoStack = useRef<number[]>([])
+  const [history, setHistory] = useState({ undo: false, redo: false })
   const range = useRef({ from, to })
   range.current = { from, to }
 
@@ -35,6 +37,7 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
     const id = ++request.current
     try {
       const next = await api.view(range.current.from, range.current.to)
+      next.categories.sort((a, b) => a.name.localeCompare(b.name, tr.locale))
       // Bu arada yeni istek veya değişiklik başladıysa eski yanıt ekrandakini ezmesin.
       if (id === request.current && pending.current === 0) setView(next)
     } catch (error) {
@@ -73,7 +76,10 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
           const result = await action()
           if (result) {
             Object.assign(versions.current, result.versions)
-            if (result.undoId) undoStack.current.push(result.undoId)
+            if (result.undoId) {
+              undoStack.current.push(result.undoId)
+              redoStack.current = []
+            }
           }
           if (text) setToast({ text, undoable: Boolean(result?.undoId) })
           return true
@@ -82,6 +88,7 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
           return false
         } finally {
           pending.current--
+          setHistory({ undo: undoStack.current.length > 0, redo: redoStack.current.length > 0 })
           if (pending.current === 0) await refresh()
         }
       })
@@ -91,29 +98,35 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
     [fail, refresh],
   )
 
-  const undo = useCallback(
-    () =>
+  /** Sunucuda geri alma da bir işlemdir: dönen kimlik karşı yöndeki yığına girer. */
+  const step = useCallback(
+    (back: boolean) =>
       run(async () => {
-        const id = undoStack.current.pop()
+        const [source, opposite] = back ? [undoStack.current, redoStack.current] : [redoStack.current, undoStack.current]
+        const id = source.pop()
         if (id === undefined) {
-          setToast({ text: tr.done.nothingToUndo })
+          setToast({ text: back ? tr.done.nothingToUndo : tr.done.nothingToRedo })
           return
         }
         const result = await api.undo(id).catch((error: unknown) => {
           // Bağlantı yoksa işlem yığında kalır; bağlantı gelince yeniden denenebilir.
-          if (error instanceof ApiError && error.code === 'offline') undoStack.current.push(id)
+          if (error instanceof ApiError && error.code === 'offline') source.push(id)
           throw error
         })
-        setToast({ text: tr.done.undone })
+        opposite.push(result.undoId)
+        setToast({ text: back ? tr.done.undone : tr.done.redone })
         return { undoId: 0, versions: result.versions }
       }, null),
     [run],
   )
+  const undo = useCallback(() => step(true), [step])
+  const redo = useCallback(() => step(false), [step])
 
   /** Sunucu yanıtını beklemeden ekrandaki öğeyi günceller. */
   const preview = useCallback((entry: Entry, changes: Partial<Entry>) => {
     const key = entryKey(entry)
-    setView((v) => ({ ...v, entries: v.entries.map((e) => (entryKey(e) === key ? { ...e, ...changes } : e)) }))
+    const apply = (list: Entry[]) => list.map((e) => (entryKey(e) === key ? { ...e, ...changes } : e))
+    setView((v) => ({ ...v, entries: apply(v.entries), today: apply(v.today) }))
   }, [])
 
   const target = (entry: Entry, scope: Scope) => ({
@@ -122,7 +135,7 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
     version: Math.max(entry.version, versions.current[entry.id] ?? 0),
   })
 
-  return { view, toast, setToast, refresh, run, undo, preview, target }
+  return { view, toast, setToast, refresh, run, undo, redo, history, preview, target }
 }
 
 export type Planner = ReturnType<typeof usePlanner>

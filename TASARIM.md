@@ -18,11 +18,19 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Silinenler 30 gün çöp kutusunda kalır.
 
 ## Takvim
-- Bilgisayarda hafta, telefonda gün görünümü varsayılandır.
+- Her cihazda ay görünümü varsayılandır; hafta ve gün yalnızca üstteki seçiciden açılır.
+- Ay görünümünde güne tek tık bir şey yapmaz, çift tık yeni görev açar. Öğe başka güne sürüklenince saati değişmez; listeden bırakılan saatsiz görev tüm gün olur. Ctrl+V farenin üzerindeki güne yapıştırır.
+- Solda kategoriler (tıklayınca gizlenir), sağda görev ekleme ile açılır kapanır Gecikenler ve Saatsiz listeleri durur. Sağ üstte hesabın e-postası yazar.
+- Sağdaki Bugün listesi, takvimde hangi dönem açık olursa olsun bugünün planını gösterir ve sıradaki işi vurgular. Gecikmiş görev yalnızca Gecikenler'de durur.
+- Saatsiz görevlerin sırası elle verilir (sürükleme, telefonda basılı tutma, klavyede Alt+ok). Öncelik bu sırayı değiştirmez; yeni görev en alta eklenir.
+- Hafta ve gün görünümünde boş yerde fareyle sürüklemek o aralıkla yeni öğe açar.
+- Ctrl+K başlık, not ve alt görevlerde arar; Türkçe işaretleri ve büyük/küçük harfi yok sayar, seçilen öğenin gününe gider.
+- Silinenler penceresi hesap menüsündedir. Seriden tek gün silmek oraya düşmez.
+- Yeni görev, son eklenen öğenin kategorisiyle gelir. Yeni hesapta hazır kategoriler vardır: Okul, İş, Kişisel, Sağlık, Acil.
 - Kutucuğun bir üst, bir alt köşesindeki kare tutamaçlar süreyi değiştirir.
 - **Mıknatıs:** 15 dakikalık çizgiler güçlü çeker. Aradaki 5 dakikalık noktalar yalnızca yavaş hareketle devreye girer ve zayıf çeker. Taşıma ve boyutlandırmada aynı kural geçerlidir.
 - Çakışan kutucuklar yan yana durur.
-- Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri alır.
+- Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri, Ctrl+Shift+Z ileri alır.
 - Telefonda basılı tutunca taşıma başlar, dokununca tutamaçlar çıkar, kopyalama menüdedir.
 - Saatsiz deadline tüm gün şeridinde, saatli deadline o saatte ince çizgi olarak görünür. Görev bu işaretten tamamlanabilir. Gecikenler kırmızıdır.
 - Türkçe arayüz, pazartesi başlangıç, 24 saat biçimi, sisteme uyan açık/koyu tema. Metinler ayrı dosyadadır.
@@ -34,6 +42,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Görev tamamlanınca kalan bildirimleri iptal olur.
 
 ## Teknik
+- Saat: uygulama yalnızca Türkiye saatini (sabit UTC+3) kullanır, yaz/kış saati yoktur. `.ics` aktarımında başka bölgenin saatleri Türkiye saatine çevrilir.
 - Sunucu, CLI ve MCP: Go. Web: React ve TypeScript, PWA. Veritabanı: SQLite.
 - Web, CLI ve MCP aynı API kurallarını kullanır.
 - Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.

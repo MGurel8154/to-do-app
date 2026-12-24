@@ -11,7 +11,7 @@ import (
 func parse(t *testing.T, body string) ([]planner.Item, []Skip) {
 	t.Helper()
 	text := "BEGIN:VCALENDAR\nVERSION:2.0\n" + body + "\nEND:VCALENDAR\n"
-	items, skipped, err := Parse(strings.NewReader(strings.ReplaceAll(text, "\n", "\r\n")), "Europe/Istanbul", func() string { return "id" })
+	items, skipped, err := Parse(strings.NewReader(strings.ReplaceAll(text, "\n", "\r\n")), func() string { return "id" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ END:VEVENT`)
 	if !b.AllDay || b.Duration != 3*1440 {
 		t.Errorf("%+v", b)
 	}
-	if c.TZ != "UTC" || c.Duration != 90 {
+	if c.Start != "2026-12-24T10:00" || c.Duration != 90 {
 		t.Errorf("%+v", c)
 	}
 }
@@ -118,7 +118,7 @@ func TestRules(t *testing.T) {
 
 func TestRejectsOtherFiles(t *testing.T) {
 	for _, text := range []string{"", "merhaba", "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR"} {
-		if _, _, err := Parse(strings.NewReader(text), "UTC", func() string { return "" }); err == nil {
+		if _, _, err := Parse(strings.NewReader(text), func() string { return "" }); err == nil {
 			t.Errorf("%q kabul edildi", text)
 		}
 	}

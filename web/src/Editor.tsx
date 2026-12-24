@@ -2,8 +2,10 @@ import { useState } from 'react'
 import type { Category, Entry, Recurrence, Reminder } from './api.ts'
 import { toDraft, type Draft } from './draft.ts'
 import { Modal } from './Modal.tsx'
-import { clock, DAY, toDay, toMinutes, weekday } from './time.ts'
+import { DAY, toDay, weekday } from './time.ts'
 import { tr } from './tr.ts'
+import { addTime, durationUntil } from './when.ts'
+import { DateInput, TimeInput } from './WhenInput.tsx'
 
 type Props = {
   entry: Entry
@@ -54,9 +56,9 @@ export function Editor(props: Props) {
           aria-label={tr.title}
           maxLength={500}
           required
-          autoFocus={isNew}
+          data-autofocus={isNew || undefined}
         />
-        <div className="segmented">
+        <div className="segmented" style={{ ['--at' as string]: (['task', 'event'] as string[]).indexOf(draft.kind), ['--count' as string]: 2 }}>
           {(['task', 'event'] as const).map((kind) => (
             <label key={kind}>
               <input type="radio" name="kind" checked={draft.kind === kind} onChange={() => set({ kind })} />
@@ -68,16 +70,26 @@ export function Editor(props: Props) {
         <fieldset>
           <legend>{tr.plan}</legend>
           <div className="row">
-            <input type="date" aria-label={tr.date} value={draft.date} required={draft.kind === 'event'} onChange={(e) => set({ date: e.target.value })} />
+            <DateInput aria-label={tr.date} value={draft.date} required={draft.kind === 'event'} onChange={(date) => set({ date, time: draft.time || (draft.allDay ? '' : '09:00') })} />
             {draft.date && !draft.allDay && (
-              <input type="time" aria-label={tr.time} value={draft.time || '09:00'} required onChange={(e) => set({ time: e.target.value })} />
+              <div className="span">
+                <TimeInput aria-label={tr.startTime} value={draft.time} required onChange={(time) => set({ time })} />
+                <span>–</span>
+                <TimeInput
+                  aria-label={tr.endTime}
+                  value={draft.time && addTime(draft.time, draft.duration)}
+                  required
+                  onChange={(end) => end && draft.time && set({ duration: durationUntil(draft.time, end, draft.duration) })}
+                />
+                {draft.time && addTime(draft.time, draft.duration) <= draft.time && <span className="hint">{tr.nextDay}</span>}
+              </div>
             )}
             {draft.date && (
               <label className="inline">
                 <input
                   type="checkbox"
                   checked={draft.allDay}
-                  onChange={(e) => set({ allDay: e.target.checked, duration: e.target.checked ? DAY : 60 })}
+                  onChange={(e) => set({ allDay: e.target.checked, duration: e.target.checked ? DAY : 60, time: draft.time || '09:00' })}
                 />
                 {tr.allDay}
               </label>
@@ -99,9 +111,6 @@ export function Editor(props: Props) {
                 onChange={(e) => set({ duration: number(e.target.value) * (draft.allDay ? DAY : 1) })}
               />
             </label>
-            {draft.date && !draft.allDay && draft.duration > 0 && (
-              <span className="hint">{tr.endsAt(clock(toMinutes(`${draft.date}T${draft.time || '09:00'}`) + draft.duration))}</span>
-            )}
           </div>
         </fieldset>
 
@@ -161,7 +170,7 @@ export function Editor(props: Props) {
                   <option value="count">{tr.endCount}</option>
                 </select>
                 {rule.until && (
-                  <input type="date" aria-label={tr.endUntil} value={rule.until} required onChange={(e) => e.target.value && setRule({ until: e.target.value })} />
+                  <DateInput aria-label={tr.endUntil} value={rule.until} required onChange={(until) => until && setRule({ until })} />
                 )}
                 {rule.count > 0 && (
                   <input type="number" min={1} aria-label={tr.endCount} value={rule.count} onChange={(e) => setRule({ count: Math.max(1, number(e.target.value)) })} />
@@ -175,10 +184,10 @@ export function Editor(props: Props) {
           <fieldset>
             <legend>{tr.deadline}</legend>
             <div className="row">
-              <input type="date" aria-label={`${tr.deadline}: ${tr.date}`} value={draft.deadlineDate} onChange={(e) => set({ deadlineDate: e.target.value })} />
+              <DateInput aria-label={`${tr.deadline}: ${tr.date}`} value={draft.deadlineDate} onChange={(deadlineDate) => set({ deadlineDate })} />
               {draft.deadlineDate && (
                 <>
-                  <input type="time" aria-label={`${tr.deadline}: ${tr.timeOptional}`} title={tr.timeOptional} value={draft.deadlineTime} onChange={(e) => set({ deadlineTime: e.target.value })} />
+                  <TimeInput aria-label={`${tr.deadline}: ${tr.timeOptional}`} title={tr.timeOptional} value={draft.deadlineTime} onChange={(deadlineTime) => set({ deadlineTime })} />
                   <button type="button" className="link" onClick={() => set({ deadlineDate: '', deadlineTime: '' })}>
                     {tr.clear}
                   </button>
@@ -258,7 +267,12 @@ export function Editor(props: Props) {
             return (
               <div className="row" key={i}>
                 {r.anchor === 'at' ? (
-                  <input type="datetime-local" aria-label={tr.atMoment} value={r.at} required onChange={(e) => setReminder(i, { at: e.target.value })} />
+                  <>
+                    <DateInput aria-label={`${tr.atMoment}: ${tr.date}`} value={r.at.slice(0, 10)} required onChange={(date) => setReminder(i, { at: date && `${date}T${r.at.slice(11) || '09:00'}` })} />
+                    {r.at && (
+                      <TimeInput aria-label={`${tr.atMoment}: ${tr.time}`} value={r.at.slice(11)} required onChange={(time) => time && setReminder(i, { at: `${r.at.slice(0, 10)}T${time}` })} />
+                    )}
+                  </>
                 ) : (
                   <>
                     <input type="number" min={0} aria-label={tr.reminders} value={r.minutes / unit} onChange={(e) => setReminder(i, { minutes: number(e.target.value) * unit })} />
@@ -294,7 +308,7 @@ export function Editor(props: Props) {
 
         <footer>
           {!isNew && (
-            <button type="button" className="danger" onClick={props.onDelete}>
+            <button type="button" className="danger" title={`${tr.remove} (Del)`} onClick={props.onDelete}>
               {tr.remove}
             </button>
           )}

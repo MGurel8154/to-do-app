@@ -7,11 +7,11 @@ Go 1.27 ve Node 26 gerekir.
 
 ```sh
 make build
-./takvim user add -email sen@example.com   # parolayı terminalde sorar, en az 12 karakter
+./takvim user add -email sen@example.com   # parolayı terminalde sorar, en az 6 karakter
 ./takvim serve                             # http://localhost:8080
 ```
 
-Veriler `~/.local/share/takvim/takvim.db` dosyasında durur. Başka yer için `-db dosya` kullan. Parola değiştirmek için: `./takvim passwd -email ...`.
+Veriler `~/.local/share/takvim/takvim.db` dosyasında durur. Yeni sürüm veritabanı yapısını değiştirecekse önce yanına `.yedek` uzantılı bir kopya bırakır. Başka yer için `-db dosya` kullan. Parola değiştirmek için: `./takvim passwd -email ...`.
 
 ## Geliştirme
 `./takvim serve` açıkken `cd web && npm run dev` arayüzü anında yenilenen biçimde `http://localhost:5173` adresinde açar.

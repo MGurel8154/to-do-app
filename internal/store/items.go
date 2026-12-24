@@ -1,10 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"modernc.org/sqlite"
@@ -27,14 +29,14 @@ type Result struct {
 }
 
 const itemColumns = `id, kind, title, note, priority, coalesce(category_id, ''), coalesce(start, ''), duration,
-	all_day, coalesce(deadline, ''), tz, done_at, coalesce(ical_uid, ''), version, deleted_at`
+	all_day, coalesce(deadline, ''), done_at, coalesce(ical_uid, ''), position, version, deleted_at`
 
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 // Visible, [from, to) aralığını ve kenar listesini göstermek için gereken öğeleri getirir.
-// Tüm gün öğeleri bölgeye bağlı olmadığından sınırlar bir gün geniş tutulur.
+// Sınırlar bir gün geniş tutulur; kesin ayıklamayı planner yapar.
 func (s *Store) Visible(ctx context.Context, userID string, from, to, now time.Time) ([]planner.Item, error) {
 	const day = 24 * 60 * 60
 	return s.query(ctx, s.db, `user_id = ?1 AND deleted_at = 0 AND (
@@ -45,8 +47,9 @@ func (s *Store) Visible(ctx context.Context, userID string, from, to, now time.T
 	)`, userID, from.Unix()-day, to.Unix()+day, now.Unix())
 }
 
+// query öğeleri eklenme sırasıyla (rowid) verir; düzenlemek, tamamlamak veya geri almak yerlerini değiştirmez.
 func (s *Store) query(ctx context.Context, q queryer, where string, args ...any) ([]planner.Item, error) {
-	rows, err := q.QueryContext(ctx, "SELECT "+itemColumns+" FROM items WHERE "+where+" ORDER BY priority DESC, updated_at, id", args...)
+	rows, err := q.QueryContext(ctx, "SELECT "+itemColumns+" FROM items WHERE "+where+" ORDER BY priority DESC, rowid", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +59,7 @@ func (s *Store) query(ctx context.Context, q queryer, where string, args ...any)
 	err = each(rows, func() error {
 		var it planner.Item
 		err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Note, &it.Priority, &it.CategoryID, &it.Start, &it.Duration,
-			&it.AllDay, &it.Deadline, &it.TZ, &it.DoneAt, &it.ICalUID, &it.Version, &it.DeletedAt)
+			&it.AllDay, &it.Deadline, &it.DoneAt, &it.ICalUID, &it.Position, &it.Version, &it.DeletedAt)
 		index[it.ID] = len(items)
 		ids = append(ids, it.ID)
 		items = append(items, it)
@@ -144,6 +147,82 @@ func (s *Store) get(ctx context.Context, tx *sql.Tx, userID, id string) (*planne
 	return &items[0], nil
 }
 
+// All, silinmemiş bütün öğeleri verir; arama içindir.
+func (s *Store) All(ctx context.Context, userID string) ([]planner.Item, error) {
+	return s.query(ctx, s.db, "user_id = ? AND deleted_at = 0", userID)
+}
+
+const maxTrash = 200
+
+// Trash silinmiş öğeleri en son silinenden başlayarak verir.
+func (s *Store) Trash(ctx context.Context, userID string) ([]planner.Item, error) {
+	items, err := s.query(ctx, s.db, "user_id = ? AND deleted_at > 0", userID)
+	slices.SortStableFunc(items, func(a, b planner.Item) int { return cmp.Compare(b.DeletedAt, a.DeletedAt) })
+	return items[:min(len(items), maxTrash)], err
+}
+
+// Restore silinmiş öğeyi geri getirir. Bu da geri alınabilir bir işlemdir.
+func (s *Store) Restore(ctx context.Context, userID, id string) (Result, error) {
+	var result Result
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		it, err := s.get(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		if it == nil || it.DeletedAt == 0 {
+			return ErrNotFound
+		}
+		it.DeletedAt = 0
+		result, err = s.save(ctx, tx, userID, []planner.Item{*it})
+		return err
+	})
+	return result, err
+}
+
+// Move saatsiz görevi listede afterID'nin hemen altına, afterID boşsa en üste koyar.
+func (s *Store) Move(ctx context.Context, userID, id, afterID string) (Result, error) {
+	var result Result
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		it, err := s.get(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		if it == nil || it.DeletedAt != 0 || id == afterID {
+			return ErrNotFound
+		}
+		// Komşular arasında yer kalmadıysa sıra baştan numaralanır ve bir kez daha denenir.
+		for range 2 {
+			low := 0.0
+			if afterID != "" {
+				err := tx.QueryRowContext(ctx, "SELECT position FROM items WHERE user_id = ? AND id = ? AND deleted_at = 0", userID, afterID).Scan(&low)
+				if errors.Is(err, sql.ErrNoRows) {
+					return ErrNotFound
+				} else if err != nil {
+					return err
+				}
+			}
+			var high float64
+			err := tx.QueryRowContext(ctx, "SELECT coalesce(min(position), ? + 2) FROM items WHERE user_id = ? AND id NOT IN (?, ?) AND position >= ?",
+				low, userID, id, afterID, low).Scan(&high)
+			if err != nil {
+				return err
+			}
+			if high-low > 1e-6 {
+				it.Position = (low + high) / 2
+				result, err = s.save(ctx, tx, userID, []planner.Item{*it})
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE items SET position = ranked.n FROM (
+				SELECT id, row_number() OVER (ORDER BY position, rowid) AS n FROM items WHERE user_id = ?1
+			) AS ranked WHERE items.id = ranked.id`, userID); err != nil {
+				return err
+			}
+		}
+		return ErrConflict
+	})
+	return result, err
+}
+
 // Create yeni öğeleri tek işlemde, birlikte geri alınabilecek biçimde ekler.
 func (s *Store) Create(ctx context.Context, userID string, items []planner.Item) (Result, error) {
 	var result Result
@@ -186,6 +265,17 @@ func (s *Store) save(ctx context.Context, tx *sql.Tx, userID string, items []pla
 		if err != nil {
 			return result, err
 		}
+		// Yeni değişiklik, bu öğenin geri alınmış hallerine ileri dönmeyi geçersiz kılar.
+		if _, err := tx.ExecContext(ctx, `UPDATE history SET undone = 1 WHERE user_id = ? AND redo = 1 AND undone = 0
+			AND EXISTS (SELECT 1 FROM json_each(changes) c WHERE c.value ->> 'id' = ?)`, userID, it.ID); err != nil {
+			return result, err
+		}
+		if it.Position == 0 {
+			err := tx.QueryRowContext(ctx, "SELECT coalesce(max(position), 0) + 1 FROM items WHERE user_id = ?", userID).Scan(&it.Position)
+			if err != nil {
+				return result, err
+			}
+		}
 		it.Version = 1
 		if before != nil {
 			it.Version = before.Version + 1
@@ -196,26 +286,33 @@ func (s *Store) save(ctx context.Context, tx *sql.Tx, userID string, items []pla
 		changes = append(changes, change{ID: it.ID, Before: before, Version: it.Version})
 		result.Versions[it.ID] = it.Version
 	}
-	encoded, err := json.Marshal(changes)
-	if err != nil {
-		return result, err
-	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO history (user_id, created_at, changes) VALUES (?, ?, ?)",
-		userID, time.Now().Unix(), string(encoded))
-	if err != nil {
-		return result, err
-	}
-	result.UndoID, err = res.LastInsertId()
+	var err error
+	result.UndoID, err = record(ctx, tx, userID, changes, false)
 	return result, err
 }
 
+func record(ctx context.Context, tx *sql.Tx, userID string, changes []change, redo bool) (int64, error) {
+	encoded, err := json.Marshal(changes)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO history (user_id, created_at, changes, redo) VALUES (?, ?, ?, ?)",
+		userID, time.Now().Unix(), string(encoded), redo)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
 // Undo bir işlemi geri alır. Öğelerden biri sonradan değiştiyse hiçbir şeye dokunmaz.
+// Geri alma da geçmişe yazılır: dönen UndoID ile yeniden çağırmak işlemi ileri alır.
 func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, error) {
 	result := Result{Versions: map[string]int{}}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var encoded string
-		err := tx.QueryRowContext(ctx, "SELECT changes FROM history WHERE id = ? AND user_id = ? AND undone = 0",
-			undoID, userID).Scan(&encoded)
+		var redo bool
+		err := tx.QueryRowContext(ctx, "SELECT changes, redo FROM history WHERE id = ? AND user_id = ? AND undone = 0",
+			undoID, userID).Scan(&encoded, &redo)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -225,6 +322,7 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 		if err := json.Unmarshal([]byte(encoded), &changes); err != nil {
 			return err
 		}
+		inverse := make([]change, 0, len(changes))
 		for _, c := range changes {
 			current, err := s.get(ctx, tx, userID, c.ID)
 			if err != nil {
@@ -236,6 +334,9 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 			restored := *current
 			if c.Before != nil {
 				restored = *c.Before
+				if restored.Position == 0 { // sıra sütunundan önce yazılmış geçmiş
+					restored.Position = current.Position
+				}
 			} else {
 				restored.DeletedAt = time.Now().Unix()
 			}
@@ -244,24 +345,29 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 				return err
 			}
 			result.Versions[c.ID] = restored.Version
+			inverse = append(inverse, change{ID: c.ID, Before: current, Version: restored.Version})
 			// Önceki işlem de geri alınabilsin diye geçmişteki sürüm yeni sürüme taşınır.
-			if err := s.relabel(ctx, tx, userID, undoID, c.ID, restored.Version); err != nil {
+			if err := s.relabel(ctx, tx, userID, undoID, redo, c.ID, restored.Version); err != nil {
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE history SET undone = 1 WHERE id = ?", undoID)
+		if _, err := tx.ExecContext(ctx, "UPDATE history SET undone = 1 WHERE id = ?", undoID); err != nil {
+			return err
+		}
+		result.UndoID, err = record(ctx, tx, userID, inverse, !redo)
 		return err
 	})
 	return result, err
 }
 
-func (s *Store) relabel(ctx context.Context, tx *sql.Tx, userID string, undoID int64, itemID string, version int) error {
+// relabel aynı yöndeki (geri veya ileri) bir önceki işlemi öğenin yeni sürümüne bağlar.
+func (s *Store) relabel(ctx context.Context, tx *sql.Tx, userID string, undoID int64, redo bool, itemID string, version int) error {
 	var id int64
 	var encoded string
 	err := tx.QueryRowContext(ctx, `
 		SELECT h.id, h.changes FROM history h, json_each(h.changes) c
-		WHERE h.user_id = ? AND h.id < ? AND h.undone = 0 AND c.value ->> 'id' = ?
-		ORDER BY h.id DESC LIMIT 1`, userID, undoID, itemID).Scan(&id, &encoded)
+		WHERE h.user_id = ? AND h.id < ? AND h.undone = 0 AND h.redo = ? AND c.value ->> 'id' = ?
+		ORDER BY h.id DESC LIMIT 1`, userID, undoID, redo, itemID).Scan(&id, &encoded)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	} else if err != nil {
@@ -311,19 +417,19 @@ func write(ctx context.Context, tx *sql.Tx, userID string, it planner.Item) erro
 		}
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO items (id, user_id, kind, title, note, priority, category_id, start, duration, all_day, deadline, tz,
-			done_at, ical_uid, start_utc, end_utc, deadline_utc, version, updated_at, deleted_at)
+		INSERT INTO items (id, user_id, kind, title, note, priority, category_id, start, duration, all_day, deadline,
+			done_at, ical_uid, start_utc, end_utc, deadline_utc, position, version, updated_at, deleted_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, note = excluded.note,
 			priority = excluded.priority, category_id = excluded.category_id, start = excluded.start,
-			duration = excluded.duration, all_day = excluded.all_day, deadline = excluded.deadline, tz = excluded.tz,
+			duration = excluded.duration, all_day = excluded.all_day, deadline = excluded.deadline,
 			done_at = excluded.done_at, ical_uid = excluded.ical_uid, start_utc = excluded.start_utc,
-			end_utc = excluded.end_utc, deadline_utc = excluded.deadline_utc, version = excluded.version,
+			end_utc = excluded.end_utc, deadline_utc = excluded.deadline_utc, position = excluded.position, version = excluded.version,
 			updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
 		WHERE user_id = excluded.user_id`,
 		it.ID, userID, it.Kind, it.Title, it.Note, it.Priority, nullable(it.CategoryID), nullable(it.Start), it.Duration,
-		it.AllDay, nullable(it.Deadline), it.TZ, it.DoneAt, nullable(it.ICalUID), startUTC, endUTC, deadlineUTC,
-		it.Version, time.Now().Unix(), it.DeletedAt)
+		it.AllDay, nullable(it.Deadline), it.DoneAt, nullable(it.ICalUID), startUTC, endUTC, deadlineUTC,
+		it.Position, it.Version, time.Now().Unix(), it.DeletedAt)
 	var sqliteErr *sqlite.Error
 	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 		return ErrConflict // aynı .ics etkinliği bu arada yeniden aktarılmış

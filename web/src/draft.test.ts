@@ -20,6 +20,7 @@ const entry: Entry = {
   subtasks: [{ id: 's', title: 'Oku', done: true }],
   recurrence: { freq: 'weekly', interval: 1, weekdays: [1], until: '', count: 0 },
   reminders: [{ anchor: 'start', minutes: 60, at: '' }],
+  position: 1,
   version: 3,
 }
 

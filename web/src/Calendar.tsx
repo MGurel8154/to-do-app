@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'react'
 import { entryKey, type Category, type Entry } from './api.ts'
-import { Check } from './Check.tsx'
+import { Check, isUrgent, Urgent } from './Check.tsx'
 import { layoutDay, type Placed } from './layout.ts'
 import { defaultTuning, snapMinutes, SpeedTracker } from './snap.ts'
 import { clock, DAY, formatDay, minuteOfDay, toDay, toMinutes, weekday } from './time.ts'
@@ -26,7 +26,7 @@ const SCROLL_EDGE_PX = 48
 const SCROLL_MAX_PX = 12
 const NO_ORIGIN = -1e9
 
-export type DragKind = 'move' | 'start' | 'end' | 'schedule'
+export type DragKind = 'move' | 'start' | 'end' | 'schedule' | 'create'
 export type Selection = { type: 'entry'; key: string } | { type: 'slot'; at: number } | null
 export type CalendarHandle = { schedule: (event: ReactPointerEvent, entry: Entry) => void }
 
@@ -40,11 +40,14 @@ type Props = {
   firstDay: number
   dayCount: number
   now: number
+  /** Aralık çizilirken önizlemede gösterilecek boş öğe. */
+  blank: (at: number) => Entry
   selection: Selection
   onSelect: (selection: Selection) => void
   onDrop: (entry: Entry, start: number, duration: number) => void
   onOpen: (entry: Entry) => void
-  onCreate: (at: number) => void
+  /** duration yalnızca aralık sürüklenerek seçildiyse gelir. */
+  onCreate: (at: number, duration?: number) => void
   onToggle: (entry: Entry) => void
 }
 
@@ -98,16 +101,17 @@ export function Calendar(props: Props) {
     const inside = () => {
       const rect = columns.current!.getBoundingClientRect()
       const box = scroller.current!.getBoundingClientRect()
-      return pointer.x >= Math.max(rect.left, box.left) && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom
+      const roof = kind === 'schedule' ? box.top + header.current!.offsetHeight : box.top
+      return pointer.x >= Math.max(rect.left, box.left) && pointer.x <= box.right && pointer.y >= roof && pointer.y <= box.bottom
     }
     /** İmlecin gösterdiği an. Boyutlandırmada gün sabittir; yana kayan el süreyi 24 saat değiştirmez. */
     const pointed = () => {
       const rect = columns.current!.getBoundingClientRect()
       const column = clamp(Math.floor(((pointer.x - rect.left) / rect.width) * dayCount), 0, dayCount - 1)
-      const day = kind === 'start' || kind === 'end' ? edgeDay : firstDay + column
+      const day = kind === 'start' || kind === 'end' || kind === 'create' ? edgeDay : firstDay + column
       return day * DAY + clamp((pointer.y - rect.top) / PX_PER_MINUTE, 0, DAY)
     }
-    const grab = kind === 'schedule' ? 6 : pointed() - edge
+    const grab = kind === 'schedule' ? 6 : kind === 'create' ? 0 : pointed() - edge
 
     const update = () => {
       const raw = pointed() - grab
@@ -115,7 +119,11 @@ export function Calendar(props: Props) {
       const at = snapMinutes(raw, tracker.fine, defaultTuning.strongRadius, anchor)
       let { start, end } = origin
       if (kind === 'start') start = Math.min(at, end - MIN_DURATION)
-      else if (kind === 'end') end = Math.max(at, start + MIN_DURATION)
+      else if (kind === 'create') {
+        // Aşağı çekince bitiş, yukarı çekince başlangıç açılır; ilk kare hep seçimin içindedir.
+        if (at > start) end = Math.max(at, end)
+        else start = at
+      } else if (kind === 'end') end = Math.max(at, start + MIN_DURATION)
       else [start, end] = [at, at + end - start]
       current = { kind, entry, start, end, over: kind !== 'schedule' || inside(), x: pointer.x, y: pointer.y }
       setDrag(current)
@@ -137,7 +145,8 @@ export function Calendar(props: Props) {
 
     const start = () => {
       dragging.current = true
-      if (kind !== 'schedule') onSelect({ type: 'entry', key: entryKey(entry) })
+      if (kind === 'create') onSelect(null)
+      else if (kind !== 'schedule') onSelect({ type: 'entry', key: entryKey(entry) })
       frame = requestAnimationFrame(autoScroll)
       update()
     }
@@ -172,7 +181,9 @@ export function Calendar(props: Props) {
       if (e.pointerId !== pointerId) return
       const result = dragging.current ? current : null
       stop()
-      if (result?.over && (result.start !== origin.start || result.end !== origin.end)) {
+      if (kind === 'create') {
+        if (result) props.onCreate(result.start, result.end - result.start)
+      } else if (result?.over && (result.start !== origin.start || result.end !== origin.end)) {
         props.onDrop(entry, result.start, result.end - result.start)
       }
     }
@@ -194,6 +205,12 @@ export function Calendar(props: Props) {
     if (longPress) timer = window.setTimeout(start, LONG_PRESS_MS)
   }
 
+  /** Boş yerde fareyle aralık çizer. Dokunmatikte aynı hareket sayfayı kaydırır. */
+  function draw(event: ReactPointerEvent) {
+    if (event.pointerType === 'touch' || (event.target as Element).closest('.item, .deadline-line')) return
+    begin(event, props.blank(slotAt(event)), 'create')
+  }
+
   function slotAt(event: ReactMouseEvent) {
     const rect = columns.current!.getBoundingClientRect()
     const column = clamp(Math.floor(((event.clientX - rect.left) / rect.width) * dayCount), 0, dayCount - 1)
@@ -206,8 +223,8 @@ export function Calendar(props: Props) {
   const color = (e: Entry) => categories.find((c) => c.id === e.categoryId)?.color ?? 'gray'
   const timed = entries.filter((e) => e.start && !e.allDay)
   const allDay = entries.filter((e) => e.start && e.allDay)
-  const guide = drag?.over ? minuteOfDay(drag.kind === 'end' ? drag.end : drag.start) : null
-  const draggedKey = drag && drag.kind !== 'schedule' ? entryKey(drag.entry) : null
+  const guide = drag?.over ? minuteOfDay(drag.kind === 'end' || (drag.kind === 'create' && drag.end - drag.start > SLOT && drag.start === toMinutes(drag.entry.start)) ? drag.end : drag.start) : null
+  const draggedKey = drag && drag.kind !== 'schedule' && drag.kind !== 'create' ? entryKey(drag.entry) : null
 
   function segments(day: number): Segment[] {
     const from = day * DAY
@@ -256,7 +273,8 @@ export function Calendar(props: Props) {
         data-occurrence={entry.occurrence}
         role="button"
         tabIndex={0}
-        aria-label={`${entry.title}, ${clock(from)}–${clock(to)}`}
+        title={tr.doubleClickEdits}
+        aria-label={`${entry.title}, ${clock(from)}–${clock(to)}${entry.priority === 3 ? `, ${tr.highPriority}` : ''}`}
         className={className.filter(Boolean).join(' ')}
         style={box(start, end, column, count)}
         onPointerDown={(e) => begin(e, entry, 'move')}
@@ -272,8 +290,11 @@ export function Calendar(props: Props) {
         }}
         onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && props.onOpen(entry)}
       >
-        <strong>{entry.title}</strong>
-        <time>{short ? clock(from) : `${clock(from)}–${clock(to)}`}</time>
+        <strong>
+          {short && <Urgent entry={entry} />}
+          {entry.title}
+        </strong>
+        <time className={isUrgent(entry) && !short ? 'urgent' : ''}>{short ? clock(from) : `${clock(from)}–${clock(to)}`}</time>
         {entry.kind === 'task' && <Check entry={entry} onToggle={props.onToggle} />}
         {first && <span className="handle start" title={tr.resizeStart} onPointerDown={(e) => begin(e, entry, 'start')} />}
         {last && <span className="handle end" title={tr.resizeEnd} onPointerDown={(e) => begin(e, entry, 'end')} />}
@@ -284,10 +305,13 @@ export function Calendar(props: Props) {
   const chip = (entry: Entry, deadline: boolean) => (
     <div
       key={`${entryKey(entry)}${deadline ? '!' : ''}`}
+      // Tüm gün öğesi ızgaraya sürüklenince saat kazanır.
+      onPointerDown={(e) => !deadline && e.pointerType === 'mouse' && begin(e, entry, 'schedule')}
       className={`chip ${color(entry)} ${entry.done ? 'done' : ''} ${deadline ? 'deadline' : ''} ${entry.overdue ? 'overdue' : ''}`}
     >
       {entry.kind === 'task' && <Check entry={entry} onToggle={props.onToggle} />}
-      <button type="button" title={deadline ? `${tr.deadline}: ${entry.title}` : entry.title} onClick={() => props.onOpen(entry)}>
+      <Urgent entry={entry} />
+      <button type="button" title={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}\n${tr.clickEdits}`} onClick={() => props.onOpen(entry)}>
         {entry.title}
       </button>
     </div>
@@ -333,6 +357,7 @@ export function Calendar(props: Props) {
           <div
             className="columns"
             ref={columns}
+            onPointerDown={draw}
             onClick={(e) => !justDragged.current && onSelect({ type: 'slot', at: slotAt(e) })}
             onDoubleClick={(e) => props.onCreate(slotAt(e))}
           >
@@ -350,7 +375,7 @@ export function Calendar(props: Props) {
                       className={`item preview ${color(drag.entry)} ${top(drag.end - drag.start) < 34 ? 'short' : ''}`}
                       style={box(Math.max(drag.start - from, 0), Math.min(drag.end - from, DAY))}
                     >
-                      <strong>{drag.entry.title}</strong>
+                      <strong>{drag.entry.title || tr.newItem}</strong>
                       <time>
                         {clock(drag.start)}–{clock(drag.end)}
                       </time>

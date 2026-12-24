@@ -17,7 +17,7 @@ func ptr[T any](v T) *T { return &v }
 
 func series(t *testing.T, start, rule string) Item {
 	t.Helper()
-	it, err := New(Patch{Title: ptr("Ders"), Start: &start, Recurrence: json.RawMessage(rule)}, "Europe/Istanbul", ids())
+	it, err := New(Patch{Title: ptr("Ders"), Start: &start, Recurrence: json.RawMessage(rule)}, ids())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,14 +61,20 @@ func TestDates(t *testing.T) {
 	})
 }
 
-func TestDaylightSavingKeepsWallClock(t *testing.T) {
-	it := series(t, "2027-03-27T10:00", `{"freq":"daily"}`)
-	it.TZ = "Europe/Berlin" // 28 Mart 2027'de saat ileri alınır
-	from := time.Date(2027, 3, 27, 0, 0, 0, 0, time.UTC)
-	local := Entries([]Item{it}, from, from.AddDate(0, 0, 2), from, "Europe/Berlin")
-	abroad := Entries([]Item{it}, from, from.AddDate(0, 0, 2), from, "Europe/Istanbul")
-	equal(t, []string{local[0].Start, local[1].Start}, []string{"2027-03-27T10:00", "2027-03-28T10:00"})
-	equal(t, []string{abroad[0].Start, abroad[1].Start}, []string{"2027-03-27T12:00", "2027-03-28T11:00"})
+func TestFromZone(t *testing.T) {
+	// Salı 22:30 UTC, Türkiye'de çarşamba 01:30'dur; seri de bir gün kayar.
+	it := series(t, "2026-12-22T22:30", `{"freq":"weekly","weekdays":[1],"until":"2027-01-05"}`)
+	it.setOccurrence("2026-12-29", Occurrence{Cancelled: true})
+	it = FromZone(it, time.UTC)
+	equal(t, []string{it.Start}, []string{"2026-12-23T01:30"})
+	from := time.Date(2026, 12, 20, 0, 0, 0, 0, Zone)
+	var got []string
+	for _, e := range Entries([]Item{it}, from, from.AddDate(0, 0, 40), from) {
+		got = append(got, e.Start)
+	}
+	equal(t, got, []string{"2026-12-23T01:30", "2027-01-06T01:30"})
+	// 2016 öncesinin kış saati (UTC+2) dönüşümde korunur.
+	equal(t, []string{Convert("2015-01-10T08:00", time.UTC)}, []string{"2015-01-10T10:00"})
 }
 
 func TestEditScopes(t *testing.T) {
@@ -84,7 +90,7 @@ func TestEditScopes(t *testing.T) {
 	}
 
 	t.Run("yalnızca bu", func(t *testing.T) {
-		out, err := Edit(base(), move, ScopeThis, "2027-01-05", "Europe/Istanbul", ids())
+		out, err := Edit(base(), move, ScopeThis, "2027-01-05", ids())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +100,7 @@ func TestEditScopes(t *testing.T) {
 		}
 	})
 	t.Run("bu ve sonrakiler", func(t *testing.T) {
-		out, err := Edit(base(), move, ScopeFollowing, "2027-01-05", "Europe/Istanbul", ids())
+		out, err := Edit(base(), move, ScopeFollowing, "2027-01-05", ids())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +111,7 @@ func TestEditScopes(t *testing.T) {
 		}
 	})
 	t.Run("hepsi", func(t *testing.T) {
-		out, err := Edit(base(), move, ScopeAll, "2027-01-05", "Europe/Istanbul", ids())
+		out, err := Edit(base(), move, ScopeAll, "2027-01-05", ids())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +121,7 @@ func TestEditScopes(t *testing.T) {
 		}
 	})
 	t.Run("tekrar kaldırılınca bakılan gün kalır", func(t *testing.T) {
-		out, err := Edit(base(), Patch{Recurrence: json.RawMessage("null")}, ScopeAll, "2027-01-12", "Europe/Istanbul", ids())
+		out, err := Edit(base(), Patch{Recurrence: json.RawMessage("null")}, ScopeAll, "2027-01-12", ids())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +144,7 @@ func TestDeleteScopes(t *testing.T) {
 }
 
 func TestOverdue(t *testing.T) {
-	now := instant("2026-12-24T12:00", "Europe/Istanbul")
+	now := instant("2026-12-24T12:00")
 	cases := []struct {
 		name  string
 		patch Patch
@@ -152,7 +158,7 @@ func TestOverdue(t *testing.T) {
 	}
 	for _, c := range cases {
 		c.patch.Title = ptr("x")
-		it, err := New(c.patch, "Europe/Istanbul", ids())
+		it, err := New(c.patch, ids())
 		if err != nil {
 			t.Fatal(err)
 		}

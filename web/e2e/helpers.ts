@@ -1,7 +1,7 @@
 import { test as base, type Page } from '@playwright/test'
-import { fromDay, monday, nowIn, toDay } from '../src/time.ts'
+import { fromDay, monday, nowLocal, toDay } from '../src/time.ts'
 
-const start = monday(toDay(nowIn('Europe/Istanbul')))
+const start = monday(toDay(nowLocal()))
 /** Bu haftanın günü; 0 pazartesi. */
 export const day = (index: number) => fromDay(start + index)
 
@@ -35,7 +35,7 @@ export const test = base.extend({
       await page.getByLabel('E-posta').fill('test@example.com')
       await page.getByLabel('Parola').fill('yalnızca test parolası')
       await page.getByRole('button', { name: 'Giriş yap' }).click()
-      await page.locator('.calendar').waitFor()
+      await page.locator('.month').waitFor()
       cookies = await page.context().cookies()
     }
     for (const id of new Set((await entries(page)).map((e) => e.id))) {
@@ -50,9 +50,14 @@ export async function add(page: Page, fields: Record<string, unknown>): Promise<
   return (await api(page, 'POST', '/items', fields)).id
 }
 
+export async function showView(page: Page, name: 'Ay' | 'Hafta' | 'Gün') {
+  await page.locator('.toolbar .segmented').getByText(name, { exact: true }).click()
+}
+
+/** Sayfayı yeniler ve hafta görünümünü açar. */
 export async function reload(page: Page) {
   await page.reload()
-  await page.locator('.calendar').waitFor()
+  await showView(page, 'Hafta')
   await page.waitForLoadState('networkidle')
 }
 

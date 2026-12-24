@@ -1,5 +1,5 @@
-// Sunucu bütün saatleri kullanıcının bölgesinde duvar saati olarak verir ("2026-12-24T10:05").
-// Burada bu metinler, bölgeden bağımsız dakika sayısına çevrilip hesaplanır.
+// Bütün saatler Türkiye saatidir (UTC+3, yaz/kış saati yok) ve "2026-12-24T10:05" biçiminde gelir.
+// Burada bu metinler dakika sayısına çevrilip hesaplanır.
 
 export const DAY = 1440
 
@@ -20,8 +20,8 @@ export function clock(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
-export const nowIn = (tz: string) =>
-  new Date().toLocaleString('sv-SE', { timeZone: tz }).slice(0, 16).replace(' ', 'T')
+/** Cihaz başka bir ülkenin saatinde olsa da Türkiye'deki an. */
+export const nowLocal = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 16)
 
 export const formatDay = (day: number, locale: string, options: Intl.DateTimeFormatOptions) =>
   new Date(day * 86_400_000).toLocaleDateString(locale, { ...options, timeZone: 'UTC' })

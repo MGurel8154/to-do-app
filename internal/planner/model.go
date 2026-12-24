@@ -36,8 +36,10 @@ const (
 	ErrNotTask        = Error("not_a_task")
 )
 
-// Item bir görev veya etkinliktir. Saatler, TZ bölgesindeki duvar saatidir;
-// böylece "her salı 10:00" yaz saati değişince de 10:00 kalır.
+// Zone uygulamanın tek saat dilimidir. Türkiye yıl boyunca UTC+3 kullanır; yaz/kış saati yoktur.
+var Zone = time.FixedZone("+03", 3*60*60)
+
+// Item bir görev veya etkinliktir. Bütün saatler Zone'daki duvar saatidir.
 type Item struct {
 	ID         string      `json:"id"`
 	Kind       string      `json:"kind"`
@@ -49,7 +51,6 @@ type Item struct {
 	Duration   int         `json:"duration"` // dakika
 	AllDay     bool        `json:"allDay"`
 	Deadline   string      `json:"deadline"` // DateLayout veya LocalLayout
-	TZ         string      `json:"tz"`
 	DoneAt     int64       `json:"doneAt"`
 	Subtasks   []Subtask   `json:"subtasks"`
 	Recurrence *Recurrence `json:"recurrence"`
@@ -57,8 +58,10 @@ type Item struct {
 	// Occurrences, tekrarların tek tek değişen durumunu tarih anahtarıyla tutar.
 	Occurrences map[string]Occurrence `json:"occurrences"`
 	ICalUID     string                `json:"icalUid"`
-	Version     int                   `json:"version"`
-	DeletedAt   int64                 `json:"deletedAt"`
+	// Position saatsiz listedeki elle verilen sıradır; her zaman 0'dan büyüktür, 0 henüz verilmediğini söyler.
+	Position  float64 `json:"position"`
+	Version   int     `json:"version"`
+	DeletedAt int64   `json:"deletedAt"`
 }
 
 type Subtask struct {
@@ -114,9 +117,6 @@ func (it *Item) Normalize() error {
 		return ErrInvalid
 	}
 	if it.Kind != KindTask && it.Kind != KindEvent || it.Priority < 0 || it.Priority > 3 {
-		return ErrInvalid
-	}
-	if _, err := time.LoadLocation(it.TZ); err != nil || it.TZ == "" {
 		return ErrInvalid
 	}
 	if it.Duration == 0 {
@@ -185,36 +185,56 @@ func validDeadline(s string) bool {
 	return dateErr == nil || localErr == nil
 }
 
-// Convert duvar saatini bir bölgeden diğerine çevirir. Yalnız tarih olan değerler değişmez.
-func Convert(local, fromTZ, toTZ string) string {
-	if fromTZ == toTZ || len(local) != len(LocalLayout) {
+// Convert başka bir bölgenin duvar saatini Türkiye saatine çevirir. Yalnız tarih olan değerler değişmez.
+// Hedef olarak Zone değil Europe/Istanbul kullanılır: 2016 öncesi etkinlikler o günkü saatiyle gelir.
+func Convert(local string, from *time.Location) string {
+	if len(local) != len(LocalLayout) {
 		return local
 	}
-	return instant(local, fromTZ).In(location(toTZ)).Format(LocalLayout)
+	t, _ := time.ParseInLocation(LocalLayout, local, from)
+	return t.In(istanbul).Format(LocalLayout)
 }
 
-func location(tz string) *time.Location {
-	loc, err := time.LoadLocation(tz)
+var istanbul = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Istanbul")
 	if err != nil {
-		return time.UTC
+		return Zone
 	}
 	return loc
+}()
+
+// FromZone başka bölgenin saatiyle yazılmış öğeyi Türkiye saatine taşır. Gün değişirse seri de kayar.
+func FromZone(it Item, from *time.Location) Item {
+	it = it.Clone()
+	it.Deadline = Convert(it.Deadline, from)
+	for i, r := range it.Reminders {
+		it.Reminders[i].At = Convert(r.At, from)
+	}
+	if it.Start == "" || it.AllDay {
+		return it
+	}
+	start := Convert(it.Start, from)
+	if it.Recurrence != nil {
+		it.shiftSeries(daysBetween(it.Start[:10], start[:10]))
+	}
+	it.Start = start
+	return it
 }
 
-func instant(local, tz string) time.Time {
-	t, _ := time.ParseInLocation(LocalLayout, local, location(tz))
+func instant(local string) time.Time {
+	t, _ := time.ParseInLocation(LocalLayout, local, Zone)
 	return t
 }
 
 // StartsAt saatli öğenin (seride ilk günün) gerçek zamandaki başlangıcıdır.
-func (it Item) StartsAt() time.Time { return instant(it.Start, it.TZ) }
+func (it Item) StartsAt() time.Time { return instant(it.Start) }
 
 // DeadlineAt teslim anıdır. Saatsiz deadline gün sonunda dolar.
 func (it Item) DeadlineAt() time.Time {
 	if len(it.Deadline) == len(DateLayout) {
-		return instant(shiftDate(it.Deadline, 1)+"T00:00", it.TZ)
+		return instant(shiftDate(it.Deadline, 1) + "T00:00")
 	}
-	return instant(it.Deadline, it.TZ)
+	return instant(it.Deadline)
 }
 
 func shiftDate(date string, days int) string {

@@ -2,7 +2,7 @@ import type { Entry, Patch, Recurrence } from './api.ts'
 import { DAY } from './time.ts'
 
 /** Düzenleme formunun hali. Tarih ve saat ayrı girilir, kaydederken birleşir. */
-export type Draft = Omit<Entry, 'start' | 'deadline' | 'id' | 'occurrence' | 'done' | 'overdue' | 'version'> & {
+export type Draft = Omit<Entry, 'start' | 'deadline' | 'id' | 'occurrence' | 'done' | 'overdue' | 'position' | 'version'> & {
   date: string
   time: string
   deadlineDate: string

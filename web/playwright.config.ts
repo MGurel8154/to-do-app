@@ -13,7 +13,8 @@ export default defineConfig({
     channel: 'chrome',
     viewport: { width: 1360, height: 900 },
     locale: 'tr-TR',
-    timezoneId: 'Europe/Istanbul',
+    timezoneId: 'America/New_York', // uygulama cihazın saatine değil Türkiye saatine uyar
+    contextOptions: { reducedMotion: 'reduce' },
     actionTimeout: 4000,
     screenshot: 'only-on-failure',
   },

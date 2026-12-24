@@ -117,6 +117,10 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"POST /api/items/{id}/done":           s.setDone,
 		"POST /api/items/{id}/subtasks/{sub}": s.setSubtaskDone,
 		"POST /api/undo/{id}":                 s.undo,
+		"POST /api/items/{id}/move":           s.move,
+		"POST /api/items/{id}/restore":        s.restore,
+		"GET /api/trash":                      s.trash,
+		"GET /api/search":                     s.search,
 		"POST /api/categories":                s.createCategory,
 		"PUT /api/categories/{id}":            s.updateCategory,
 		"DELETE /api/categories/{id}":         s.deleteCategory,
@@ -154,15 +158,11 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func me(u store.User) map[string]string { return map[string]string{"email": u.Email, "tz": u.TZ} }
+func me(u store.User) map[string]string { return map[string]string{"email": u.Email} }
 
 func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) error {
-	loc, err := time.LoadLocation(u.TZ)
-	if err != nil {
-		return err
-	}
-	from, fromErr := time.ParseInLocation(planner.DateLayout, r.FormValue("from"), loc)
-	to, toErr := time.ParseInLocation(planner.DateLayout, r.FormValue("to"), loc)
+	from, fromErr := time.ParseInLocation(planner.DateLayout, r.FormValue("from"), planner.Zone)
+	to, toErr := time.ParseInLocation(planner.DateLayout, r.FormValue("to"), planner.Zone)
 	if fromErr != nil || toErr != nil || !from.Before(to) || to.Sub(from) > maxDays*24*time.Hour {
 		return apiError{http.StatusBadRequest, "bad_range"}
 	}
@@ -175,8 +175,19 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) erro
 	if err != nil {
 		return err
 	}
+	last, err := s.store.LastCategory(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	// Sağdaki "Bugün" listesi, takvimde hangi dönem açık olursa olsun doludur.
+	dayStart, dayEnd := planner.Day(now)
+	todays, err := s.store.Visible(r.Context(), u.ID, dayStart, dayEnd, now)
+	if err != nil {
+		return err
+	}
 	return respond(w, map[string]any{
-		"entries": planner.Entries(items, from, to, now, u.TZ), "categories": categories,
+		"today":   planner.Today(todays, now),
+		"entries": planner.Entries(items, from, to, now), "categories": categories, "lastCategoryId": last,
 	})
 }
 
@@ -185,7 +196,7 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u store.User
 	if err := decode(r, &p); err != nil {
 		return err
 	}
-	it, err := planner.New(p, u.TZ, store.NewID)
+	it, err := planner.New(p, store.NewID)
 	if err != nil {
 		return err
 	}
@@ -223,7 +234,7 @@ func (s *Server) editItem(w http.ResponseWriter, r *http.Request, u store.User) 
 		return err
 	}
 	return s.update(w, r, u, body.Version, func(it planner.Item) ([]planner.Item, error) {
-		return planner.Edit(it, body.Changes, body.Scope, body.Occurrence, u.TZ, store.NewID)
+		return planner.Edit(it, body.Changes, body.Scope, body.Occurrence, store.NewID)
 	})
 }
 
@@ -274,7 +285,62 @@ func (s *Server) undo(w http.ResponseWriter, r *http.Request, u store.User) erro
 	return respond(w, result)
 }
 
-var colors = []string{"green", "blue", "amber", "rose", "violet", "gray"}
+func (s *Server) move(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var body struct {
+		After string `json:"after"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	result, err := s.store.Move(r.Context(), u.ID, r.PathValue("id"), body.After)
+	if err != nil {
+		return err
+	}
+	return respond(w, result)
+}
+
+func (s *Server) restore(w http.ResponseWriter, r *http.Request, u store.User) error {
+	result, err := s.store.Restore(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return respond(w, result)
+}
+
+func (s *Server) trash(w http.ResponseWriter, r *http.Request, u store.User) error {
+	items, err := s.store.Trash(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ID        string `json:"id"`
+		Title     string `json:"title"`
+		Start     string `json:"start"`
+		AllDay    bool   `json:"allDay"`
+		Repeats   bool   `json:"repeats"`
+		DeletedOn string `json:"deletedOn"`
+	}
+	rows := []row{}
+	for _, it := range items {
+		on := time.Unix(it.DeletedAt, 0).In(planner.Zone).Format(planner.LocalLayout)
+		rows = append(rows, row{it.ID, it.Title, it.Start, it.AllDay, it.Recurrence != nil, on})
+	}
+	return respond(w, rows)
+}
+
+func (s *Server) search(w http.ResponseWriter, r *http.Request, u store.User) error {
+	query := r.FormValue("q")
+	if len(query) > 200 {
+		return planner.ErrInvalid
+	}
+	items, err := s.store.All(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	return respond(w, planner.Search(items, query, s.now()))
+}
+
+var colors = []string{"red", "amber", "green", "blue", "violet", "rose", "gray"}
 
 func decodeCategory(r *http.Request) (name, color string, err error) {
 	var body struct{ Name, Color string }
@@ -322,7 +388,7 @@ func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request, u store.
 
 // importICS commit=1 yoksa yalnızca önizleme döndürür.
 func (s *Server) importICS(w http.ResponseWriter, r *http.Request, u store.User) error {
-	items, skipped, err := ics.Parse(http.MaxBytesReader(w, r.Body, maxImport), u.TZ, store.NewID)
+	items, skipped, err := ics.Parse(http.MaxBytesReader(w, r.Body, maxImport), store.NewID)
 	var tooLarge *http.MaxBytesError
 	if err != nil && !errors.As(err, &tooLarge) {
 		return apiError{http.StatusUnprocessableEntity, "not_a_calendar"}
@@ -350,11 +416,7 @@ func (s *Server) importICS(w http.ResponseWriter, r *http.Request, u store.User)
 		Versions map[string]int `json:"versions"`
 	}{Items: []row{}, Existing: total - len(items), Skipped: skipped}
 	for _, it := range items {
-		start := it.Start
-		if !it.AllDay {
-			start = planner.Convert(start, it.TZ, u.TZ)
-		}
-		response.Items = append(response.Items, row{it.Title, start, it.AllDay, it.Recurrence != nil})
+		response.Items = append(response.Items, row{it.Title, it.Start, it.AllDay, it.Recurrence != nil})
 	}
 	if r.URL.Query().Get("commit") == "1" && len(items) > 0 {
 		result, err := s.store.Create(r.Context(), u.ID, items)

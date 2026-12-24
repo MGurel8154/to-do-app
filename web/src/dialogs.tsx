@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { api, ApiError, colors, type Category, type Color, type ImportReport, type Scope } from './api.ts'
+import { useCallback, useEffect, useState } from 'react'
+import { api, ApiError, colors, type Category, type Color, type ImportReport, type Scope, type Trashed } from './api.ts'
+import { Icon } from './Icon.tsx'
 import { Modal } from './Modal.tsx'
 import { clock, formatDay, toDay, toMinutes } from './time.ts'
 import { errorText, tr } from './tr.ts'
@@ -27,6 +28,12 @@ export function ScopeDialog(props: { deleting: boolean; allowThis: boolean; onPi
 }
 
 export function CategoryDialog({ categories, planner, onClose }: { categories: Category[]; planner: Planner; onClose: () => void }) {
+  const names = new Set(categories.map((c) => c.name.toLocaleLowerCase(tr.locale)))
+  const suggestions = tr.presets.filter((p) => !names.has(p.name.toLocaleLowerCase(tr.locale)))
+  const create = (name: string, color: Color) =>
+    void planner.run(async () => {
+      await api.createCategory(name, color)
+    }, tr.done.created)
   return (
     <Modal title={tr.categories} className="small" onClose={onClose}>
       {categories.map((c) => (
@@ -38,15 +45,23 @@ export function CategoryDialog({ categories, planner, onClose }: { categories: C
           onDelete={() => planner.run(() => api.deleteCategory(c.id), tr.done.removed)}
         />
       ))}
+      {suggestions.length > 0 && (
+        <div className="suggestions">
+          <h3>{tr.suggestions}</h3>
+          {suggestions.map((p) => (
+            <button key={p.name} type="button" className={`tag ${p.color}`} onClick={() => create(p.name, p.color)}>
+              <Icon name="plus" size={14} />
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <h3>{tr.categoryAdd}</h3>
       <CategoryRow
         key={categories.length}
         name=""
         color="blue"
-        onSave={(name, color) =>
-          planner.run(async () => {
-            await api.createCategory(name, color)
-          }, tr.done.created)
-        }
+        onSave={create}
       />
       <footer>
         <button type="button" onClick={onClose}>
@@ -69,21 +84,21 @@ function CategoryRow(props: { name: string; color: Color; onSave: (name: string,
         if (changed) props.onSave(name, color)
       }}
     >
-      <i className={`swatch ${color}`} />
       <input value={name} maxLength={80} placeholder={tr.categoryName} aria-label={tr.categoryName} onChange={(e) => setName(e.target.value)} />
-      <select aria-label={tr.color} value={color} onChange={(e) => setColor(e.target.value as Color)}>
+      <div className="swatches" role="radiogroup" aria-label={tr.color}>
         {colors.map((c) => (
-          <option key={c} value={c}>
-            {tr.colors[c]}
-          </option>
+          <label key={c} className={c} title={tr.colors[c]}>
+            <input type="radio" name="color" aria-label={tr.colors[c]} checked={color === c} onChange={() => setColor(c)} />
+            <i />
+          </label>
         ))}
-      </select>
+      </div>
       <button type="submit" disabled={!changed}>
         {props.onDelete ? tr.save : tr.add}
       </button>
       {props.onDelete && (
-        <button type="button" className="link" onClick={props.onDelete}>
-          {tr.remove}
+        <button type="button" className="icon-button danger" aria-label={tr.removeNamed(props.name)} title={tr.remove} onClick={props.onDelete}>
+          <Icon name="trash" size={16} />
         </button>
       )}
     </form>
@@ -168,6 +183,46 @@ export function ImportDialog({ planner, onClose }: { planner: Planner; onClose: 
           {tr.importCommit(report?.items.length ?? 0)}
         </button>
       </footer>
+    </Modal>
+  )
+}
+
+export function TrashDialog({ planner, onClose }: { planner: Planner; onClose: () => void }) {
+  const [items, setItems] = useState<Trashed[] | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(
+    () => api.trash().then(setItems, (e: unknown) => setError(errorText(e instanceof ApiError ? e.code : 'internal'))),
+    [],
+  )
+  useEffect(() => void load(), [load])
+  const when = (value: string, time: boolean) =>
+    `${formatDay(toDay(value), tr.locale, { day: 'numeric', month: 'short' })}${time ? ` ${clock(toMinutes(value))}` : ''}`
+
+  return (
+    <Modal title={tr.trash} className="small trash" onClose={onClose}>
+      <p className="hint">{items?.length === 0 ? tr.trashEmpty : tr.trashNote}</p>
+      {error && (
+        <p className="late" role="alert">
+          {error}
+        </p>
+      )}
+      <ul>
+        {items?.map((item) => (
+          <li key={item.id}>
+            <div>
+              <strong>{item.title}</strong>
+              <small>
+                {item.start && `${when(item.start, !item.allDay)}${item.repeats ? ` · ${tr.repeat}` : ''} · `}
+                {tr.deletedOn(when(item.deletedOn, true))}
+              </small>
+            </div>
+            <button type="button" aria-label={`${item.title}: ${tr.restore}`} onClick={() => void planner.run(() => api.restore(item.id), tr.done.restored).then(load)}>
+              <Icon name="undo" size={16} />
+              {tr.restore}
+            </button>
+          </li>
+        ))}
+      </ul>
     </Modal>
   )
 }

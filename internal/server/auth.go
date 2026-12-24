@@ -26,7 +26,7 @@ const (
 	argonTime    = 2
 	argonThreads = 1
 
-	MinPassword = 12
+	MinPassword = 6
 	maxPassword = 1024
 
 	maxFailures   = 10

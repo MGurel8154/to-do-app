@@ -1,11 +1,14 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -32,7 +35,7 @@ func setup(t *testing.T) (http.Handler, *store.Store) {
 	t.Cleanup(func() { st.Close() })
 	hash := HashPassword(password)
 	for _, email := range []string{"a@example.com", "b@example.com"} {
-		if err := st.CreateUser(context.Background(), email, hash, "Europe/Istanbul"); err != nil {
+		if err := st.CreateUser(context.Background(), email, hash); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -157,6 +160,8 @@ func TestUsersAreIsolated(t *testing.T) {
 		{"DELETE", "/api/items/" + it.ID, `{}`},
 		{"POST", "/api/items/" + it.ID + "/done", `{"done":true}`},
 		{"POST", "/api/undo/1", ``},
+		{"POST", "/api/items/" + it.ID + "/move", `{}`},
+		{"POST", "/api/items/" + it.ID + "/restore", ``},
 		{"PUT", "/api/categories/" + cat.ID, `{"name":"x","color":"blue"}`},
 		{"DELETE", "/api/categories/" + cat.ID, ``},
 	} {
@@ -199,6 +204,225 @@ func TestEditConflictAndUndoChain(t *testing.T) {
 	}
 	if code := c.do("POST", "/api/undo/"+jsonNumber(add.UndoID), "", nil); code != 404 {
 		t.Fatalf("aynı işlem iki kez geri alındı: %d", code)
+	}
+}
+
+// Üç adımlı zincir geri alınır, ileri alınır ve yeniden geri alınır; araya giren değişiklik ileri almayı kapatır.
+func TestRedo(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com")
+	var older, add created
+	c.must("POST", "/api/items", `{"title":"0","start":"2026-12-24T10:00"}`, &add)
+	path := "/api/items/" + add.ID
+	c.must("PATCH", path, `{"changes":{"title":"1"}}`, &older)
+	undo := []int64{add.UndoID, older.UndoID}
+	for _, title := range []string{"2", "3"} {
+		var r created
+		c.must("PATCH", path, `{"changes":{"title":"`+title+`"}}`, &r)
+		undo = append(undo, r.UndoID)
+	}
+	var redo []int64
+	step := func(from, to *[]int64, want string) {
+		t.Helper()
+		last := len(*from) - 1
+		var r created
+		c.must("POST", "/api/undo/"+jsonNumber((*from)[last]), "", &r)
+		*from, *to = (*from)[:last], append(*to, r.UndoID)
+		got := ""
+		if e := c.entries(); len(e) == 1 {
+			got = e[0].Title
+		}
+		if got != want {
+			t.Fatalf("%q yerine %q", want, got)
+		}
+	}
+	for range 2 {
+		step(&undo, &redo, "2")
+		step(&undo, &redo, "1")
+		step(&redo, &undo, "2")
+		step(&undo, &redo, "1")
+		step(&undo, &redo, "0")
+		step(&undo, &redo, "")
+		step(&redo, &undo, "0")
+		step(&redo, &undo, "1")
+		step(&redo, &undo, "2")
+		step(&redo, &undo, "3")
+	}
+	step(&undo, &redo, "2")
+	stale := redo[0]
+	c.must("PATCH", path, `{"changes":{"title":"yeni"}}`, &older)
+	if code := c.do("POST", "/api/undo/"+jsonNumber(stale), "", nil); code != 404 {
+		t.Fatalf("eskimiş ileri alma çalıştı: %d", code)
+	}
+	undo = append(undo, older.UndoID)
+	step(&undo, &redo, "2")
+	step(&undo, &redo, "1")
+}
+
+func TestOrderSurvivesChanges(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com")
+	var first, done created
+	c.must("POST", "/api/items", `{"title":"1"}`, &first)
+	c.must("POST", "/api/items", `{"title":"2"}`, nil)
+	c.must("POST", "/api/items", `{"title":"3"}`, nil)
+	path := "/api/items/" + first.ID
+	time.Sleep(1100 * time.Millisecond) // updated_at saniye çözünürlüğündedir
+	c.must("POST", path+"/done", `{"done":true}`, &done)
+	c.must("POST", "/api/undo/"+jsonNumber(done.UndoID), "", nil)
+	c.must("PATCH", path, `{"changes":{"note":"x"}}`, nil)
+	got := ""
+	for _, e := range c.entries() {
+		got += e.Title
+	}
+	if got != "123" {
+		t.Fatalf("sıra bozuldu: %s", got)
+	}
+}
+
+func (c *client) titles(path string) string {
+	c.t.Helper()
+	var rows []struct{ Title string }
+	c.must("GET", path, "", &rows)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Title)
+	}
+	return strings.Join(got, ",")
+}
+
+func TestTrashAndRestore(t *testing.T) {
+	h, _ := setup(t)
+	a, b := signIn(t, h, "a@example.com"), signIn(t, h, "b@example.com")
+	var it, restored created
+	a.must("POST", "/api/items", `{"title":"Rapor","start":"2026-12-24T10:00","subtasks":[{"title":"Taslak"}]}`, &it)
+	a.must("DELETE", "/api/items/"+it.ID, `{}`, nil)
+	if a.titles("/api/trash") != "Rapor" || b.titles("/api/trash") != "" || a.titles("/api/search?q=rapor") != "" {
+		t.Fatal("çöp kutusu yanlış")
+	}
+	a.must("POST", "/api/items/"+it.ID+"/restore", "", &restored)
+	if e := a.entries(); len(e) != 1 || len(e[0].Subtasks) != 1 || a.titles("/api/trash") != "" {
+		t.Fatalf("%+v", e)
+	}
+	a.must("POST", "/api/undo/"+jsonNumber(restored.UndoID), "", nil)
+	if a.titles("/api/trash") != "Rapor" {
+		t.Fatal("geri getirme geri alınmadı")
+	}
+}
+
+func TestSearch(t *testing.T) {
+	h, _ := setup(t)
+	a, b := signIn(t, h, "a@example.com"), signIn(t, h, "b@example.com")
+	for _, body := range []string{
+		`{"title":"Eski kayıt","note":"DİŞ hekimi","start":"2020-01-01T10:00"}`,
+		`{"title":"Diş hekimi","start":"2027-03-01T10:00"}`,
+		`{"title":"Diş fırçası al"}`,
+		`{"title":"Işık faturası","start":"2026-12-01T10:00","recurrence":{"freq":"weekly"}}`,
+	} {
+		a.must("POST", "/api/items", body, nil)
+	}
+	for q, want := range map[string]string{
+		"dis": "Diş fırçası al,Diş hekimi,Eski kayıt", "HEKİMİ+diş": "Diş hekimi,Eski kayıt", "isik": "Işık faturası", "yok": "", "+": "",
+	} {
+		if got := a.titles("/api/search?q=" + url.QueryEscape(strings.ReplaceAll(q, "+", " "))); got != want {
+			t.Errorf("%q: %q", q, got)
+		}
+	}
+	var series []planner.Entry
+	a.must("GET", "/api/search?q=fatura", "", &series)
+	if series[0].Start != "2026-12-29T10:00" || series[0].Occurrence != "2026-12-29" {
+		t.Errorf("%+v", series[0])
+	}
+	if b.titles("/api/search?q=dis") != "" {
+		t.Error("başkasının öğesi bulundu")
+	}
+}
+
+func TestMoveInList(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com")
+	ids := map[string]string{"": ""}
+	for _, title := range []string{"a", "b", "c", "d"} {
+		var it created
+		c.must("POST", "/api/items", `{"title":"`+title+`"}`, &it)
+		ids[title] = it.ID
+	}
+	order := func() string {
+		e := c.entries()
+		slices.SortFunc(e, func(x, y planner.Entry) int { return cmp.Compare(x.Position, y.Position) })
+		got := ""
+		for _, x := range e {
+			got += x.Title
+		}
+		return got
+	}
+	var last created
+	for _, m := range [][3]string{{"d", "", "dabc"}, {"a", "b", "dbac"}, {"d", "c", "bacd"}} {
+		c.must("POST", "/api/items/"+ids[m[0]]+"/move", `{"after":"`+ids[m[1]]+`"}`, &last)
+		if got := order(); got != m[2] {
+			t.Fatalf("%v: %s", m, got)
+		}
+	}
+	c.must("POST", "/api/undo/"+jsonNumber(last.UndoID), "", nil)
+	if got := order(); got != "dbac" {
+		t.Fatal(got)
+	}
+	// Aynı araya tekrar tekrar girince sayı aralığı tükenir; sıra yine doğru kalmalıdır.
+	for i := range 80 {
+		title := []string{"a", "c"}[i%2]
+		c.must("POST", "/api/items/"+ids[title]+"/move", `{"after":"`+ids["d"]+`"}`, nil)
+		if got := order(); got[:2] != "d"+title {
+			t.Fatalf("%d: %s", i, got)
+		}
+	}
+}
+
+func TestTodayIsIndependentOfRange(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com") // şimdi: 2026-12-24 12:00
+	for _, body := range []string{
+		`{"title":"bugün","start":"2026-12-24T15:00"}`,
+		`{"title":"seri","start":"2026-12-01T09:00","recurrence":{"freq":"daily"}}`,
+		`{"title":"gece","start":"2026-12-23T23:00","duration":120,"kind":"event"}`,
+		`{"title":"teslim","start":"2026-12-28T10:00","deadline":"2026-12-24"}`,
+		`{"title":"yarın","start":"2026-12-25T00:00"}`,
+		`{"title":"dün","start":"2026-12-23T10:00"}`,
+		`{"title":"saatsiz","deadline":"2026-12-24"}`,
+	} {
+		c.must("POST", "/api/items", body, nil)
+	}
+	var v struct{ Today []planner.Entry }
+	c.must("GET", "/api/view?from=2027-05-01&to=2027-06-01", "", &v)
+	var got []string
+	for _, e := range v.Today {
+		got = append(got, e.Title)
+	}
+	slices.Sort(got)
+	if s := strings.Join(got, ","); s != "bugün,gece,seri,teslim" {
+		t.Fatal(s)
+	}
+}
+
+func TestLastCategoryAndPresets(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com")
+	view := func() (v struct {
+		Categories     []store.Category
+		LastCategoryID string
+	}) {
+		c.must("GET", "/api/view?from=2026-12-21&to=2026-12-28", "", &v)
+		return v
+	}
+	v := view()
+	if len(v.Categories) != 5 || v.LastCategoryID != "" {
+		t.Fatalf("%+v", v)
+	}
+	var first created
+	c.must("POST", "/api/items", `{"title":"a","categoryId":"`+v.Categories[0].ID+`"}`, &first)
+	c.must("POST", "/api/items", `{"title":"b","categoryId":"`+v.Categories[1].ID+`"}`, nil)
+	c.must("PATCH", "/api/items/"+first.ID, `{"changes":{"title":"a2"}}`, nil)
+	if got := view().LastCategoryID; got != v.Categories[1].ID {
+		t.Fatal(got)
 	}
 }
 
