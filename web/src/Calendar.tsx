@@ -256,7 +256,7 @@ export function Calendar(props: Props) {
     const key = entryKey(entry)
     const selected = selection?.type === 'entry' && selection.key === key
     const { start: from, end: to } = span(entry)
-    const short = top(end - start) < 34
+    const short = top(end - start) < 38
     const className = [
       'item',
       color(entry),
@@ -273,7 +273,6 @@ export function Calendar(props: Props) {
         data-occurrence={entry.occurrence}
         role="button"
         tabIndex={0}
-        title={tr.doubleClickEdits}
         aria-label={`${entry.title}, ${clock(from)}–${clock(to)}${entry.priority === 3 ? `, ${tr.highPriority}` : ''}`}
         className={className.filter(Boolean).join(' ')}
         style={box(start, end, column, count)}
@@ -311,7 +310,7 @@ export function Calendar(props: Props) {
     >
       {entry.kind === 'task' && <Check entry={entry} onToggle={props.onToggle} />}
       <Urgent entry={entry} />
-      <button type="button" title={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}\n${tr.clickEdits}`} onClick={() => props.onOpen(entry)}>
+      <button type="button" title={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}`} onClick={() => props.onOpen(entry)}>
         {entry.title}
       </button>
     </div>

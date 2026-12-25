@@ -12,6 +12,7 @@ const paths = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  sidebar: 'M4 5h16v14H4zM9.5 5v14',
   list: 'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01',
   tag: 'M3 12V3h9l9 9-9 9zM7.5 7.5h.01',
   upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',

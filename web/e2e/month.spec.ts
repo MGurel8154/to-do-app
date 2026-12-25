@@ -199,3 +199,34 @@ test.describe('animasyonlar açıkken', () => {
     await expect.poll(async () => (await fold.boundingBox())!.height).toBe(0)
   })
 })
+
+test('kategori paneli kapanınca takvim genişler, tercih kalır, gizli kategori düğmede belirtilir', async ({ page }) => {
+  const toggle = page.locator('.sidebar-toggle')
+  const sidebar = page.locator('.sidebar')
+  const pane = async () => (await page.locator('.calendar-pane').boundingBox())!
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const open = await pane()
+  await sidebar.locator('.category-toggle', { hasText: 'Okul' }).click()
+  await expect(toggle.locator('i')).toHaveCount(0)
+
+  await toggle.click()
+  await expect(sidebar).toBeHidden()
+  await expect(toggle).toHaveAccessibleName('Kategori paneli (1 kategori gizli)')
+  const closed = await pane()
+  expect(closed.width - open.width).toBeCloseTo(220, 0)
+  expect(closed.x + closed.width).toBeCloseTo(open.x + open.width, 0)
+
+  await page.reload()
+  await expect(page.locator('.month')).toBeVisible()
+  await expect(sidebar).toBeHidden()
+
+  // Dar ekranda panel zaten yoktur; kapalı tercih düzeni bozmaz.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(toggle).toBeHidden()
+  expect((await pane()).x).toBeCloseTo(12, 0)
+  await page.setViewportSize({ width: 1360, height: 900 })
+
+  await toggle.click()
+  await expect(sidebar).toBeVisible()
+  expect((await pane()).width).toBeCloseTo(open.width, 0)
+})

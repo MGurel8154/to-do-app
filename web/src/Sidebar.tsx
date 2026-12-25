@@ -15,7 +15,7 @@ export function Sidebar({ categories, entries, hidden, onHide, onManage }: Props
   const rows = [...categories, { id: '', name: tr.noCategory, color: 'gray' as const }]
   const known = new Set(categories.map((c) => c.id))
   return (
-    <aside className="sidebar" aria-label={tr.categories}>
+    <aside id="sidebar" className="sidebar" aria-label={tr.categories}>
       <h2>
         {tr.categories}
         <button type="button" className="icon-button" aria-label={tr.manage} title={tr.manage} onClick={onManage}>

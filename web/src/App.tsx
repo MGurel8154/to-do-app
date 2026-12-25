@@ -78,6 +78,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [question, setQuestion] = useState<Question | null>(null)
   const [dialog, setDialog] = useState<'categories' | 'import' | 'search' | 'trash' | null>(null)
   const [hidden, setHidden] = useStored<string[]>('hidden', [])
+  const [sidebar, setSidebar] = useStored('sidebar', true)
   const [reveal, setReveal] = useState<Entry | null>(null)
   const calendar = useRef<CalendarHandle>(null)
   const pane = useRef<HTMLDivElement>(null)
@@ -118,6 +119,9 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const categoryOf = (id = '') => (known.has(id) ? id : '')
   const visible = (e: Entry) => !hidden.includes(categoryOf(e.categoryId))
   const entries = view.entries.filter(visible)
+  // Silinmiş kategorilerin kimlikleri `hidden` içinde kalabilir; onlar sayılmaz.
+  const hiddenCount = hidden.filter((id) => id === '' || known.has(id)).length
+  const hiddenNote = !sidebar && hiddenCount > 0 ? ` (${tr.hiddenCategories(hiddenCount)})` : ''
   const lastCategoryId = categoryOf(view.lastCategoryId)
 
   const selected = selection?.type === 'entry' ? entries.find((e) => entryKey(e) === selection.key) : undefined
@@ -297,8 +301,20 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
       : formatDay(anchor, tr.locale, { day: 'numeric', month: 'long', weekday: 'long' })
 
   return (
-    <div className={`app tab-${tab}`}>
+    <div className={`app tab-${tab} ${sidebar ? '' : 'sidebar-closed'}`}>
       <nav className="toolbar">
+        <button
+          type="button"
+          className="icon-button sidebar-toggle"
+          aria-label={tr.sidebar + hiddenNote}
+          aria-expanded={sidebar}
+          aria-controls="sidebar"
+          title={(sidebar ? tr.hideSidebar : tr.showSidebar) + hiddenNote}
+          onClick={() => setSidebar(!sidebar)}
+        >
+          <Icon name="sidebar" />
+          {hiddenNote && <i />}
+        </button>
         <div className="group">
           <button type="button" className="icon-button" aria-label={tr.previous} title={tr.previous} onClick={() => move(-1)}>
             <Icon name="left" />

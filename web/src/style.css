@@ -75,6 +75,7 @@ h1, h2, h3 { text-wrap: balance; }
 .app {
   display: grid; height: 100dvh; grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr) 320px;
   grid-template-areas: 'bar bar bar' 'side calendar tasks'; column-gap: 12px; padding: 0 12px 12px;
+  transition: grid-template-columns var(--slow) var(--ease);
 }
 
 .toolbar { grid-area: bar; display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
@@ -106,7 +107,15 @@ kbd { font: inherit; font-size: 12px; }
 .menu > div button:hover { background: var(--subtle); }
 .tabs { display: none; }
 
-.sidebar { grid-area: side; overflow: auto; padding: 4px; }
+.sidebar-toggle { position: relative; }
+.sidebar-toggle i { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
+/* Genişlik sabit, sağa yaslı: sütun daralırken içerik sıkışmaz, ekranın solundan çıkar. */
+.sidebar { grid-area: side; justify-self: end; width: 208px; overflow: auto; padding: 4px; transition: opacity var(--slow), visibility var(--slow); }
+@media (min-width: 1181px) {
+  .sidebar-closed { grid-template-columns: 0 minmax(0, 1fr) 320px; }
+  .sidebar-closed .sidebar { opacity: 0; visibility: hidden; }
+  .sidebar-closed .calendar-pane { margin-left: -12px; } /* kapalı sütunun boşluğu */
+}
 .sidebar h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px; padding-left: 8px; font-size: 14px; }
 .sidebar ul { margin: 0; padding: 0; list-style: none; }
 .category-toggle { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px; border-radius: 8px; cursor: pointer; transition: background-color var(--fast); }
@@ -206,28 +215,28 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .check[aria-checked='true'] { background: var(--edge, var(--muted)); }
 .check[aria-checked='true']::before { scale: 1; }
 
-.calendar-pane { grid-area: calendar; position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.calendar-pane { grid-area: calendar; position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); transition: margin-left var(--slow) var(--ease); }
 
-.month { --row: 23px; --head: 34px; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.month header { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 0 6px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; }
+.month { --row: 25px; --head: 34px; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.month header { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 0 6px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
 .month header span { padding: 0 10px; }
 .month-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 0; }
 .cell { position: relative; min-width: 0; padding: 0 4px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color var(--fast); }
 .cell:nth-child(7n) { border-right: 0; }
 .cell.weekend { background: color-mix(in oklab, var(--surface), var(--bg) 45%); }
-@media (hover: hover) { .cell:hover { background: color-mix(in oklab, var(--surface), var(--accent-soft) 45%); } }
-.cell > b { display: grid; place-items: center; width: 26px; height: 26px; margin: 4px 0; border-radius: 50%; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .cell:is(:hover, .peeked) { background: color-mix(in oklab, var(--surface), var(--accent-soft) 45%); } }
+.cell > b { display: grid; place-items: center; width: 26px; height: 26px; margin: 4px 0; border-radius: 50%; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .cell.outside > b { color: var(--muted); font-weight: 400; }
 .cell.outside > .pill { opacity: 0.6; }
 .cell.today > b { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .cell.target { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .pill {
-  display: flex; align-items: center; gap: 5px; height: 21px; margin-bottom: 2px; padding: 0 5px; border-radius: 6px; cursor: grab;
-  font-size: 12px; color: var(--ink); transition: background-color var(--fast), opacity var(--fast); animation: appear var(--slow) var(--ease);
+  display: flex; align-items: center; gap: 5px; height: 23px; margin-bottom: 2px; padding: 0 5px; border-radius: 6px; cursor: grab;
+  font-size: 14px; color: var(--ink); transition: background-color var(--fast), opacity var(--fast); animation: appear var(--slow) var(--ease);
 }
 .pill:hover, .pill.filled { background: var(--fill); color: var(--text); }
 .pill strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.pill time { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pill time { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pill:hover time:not(.urgent), .pill.filled time:not(.urgent) { color: inherit; }
 .pill .check { width: 13px; height: 13px; border-width: 1.5px; }
 .pill .check::after { inset: -4px; }
@@ -240,16 +249,35 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .pill.done strong { background-size: 100% 1.5px; }
 .pill.selected { background: var(--fill); color: var(--text); outline: 2px solid var(--edge); outline-offset: -1px; }
 .pill.origin { opacity: 0.35; }
+.pill.peek {
+  position: fixed; z-index: 15; width: max-content; min-width: var(--w); height: auto; min-height: var(--h); margin: 0; padding-block: calc((var(--h) - 1lh) / 2);
+  align-items: flex-start; background: var(--fill); color: var(--text); opacity: 1; box-shadow: var(--shadow);
+  clip-path: inset(var(--y) calc(100% - var(--x) - var(--w)) calc(100% - var(--y) - var(--h)) var(--x)); animation: none; transition: clip-path 200ms var(--ease);
+}
+.pill.peek.deadline { box-shadow: inset 0 0 0 1px var(--edge), var(--shadow); }
+.pill.peek strong { background: none; overflow-wrap: anywhere; white-space: normal; }
+.pill.peek.done strong { text-decoration: line-through; }
+/* Ad alt satıra inse de simgeler ilk satırın ortasında kalır. */
+.pill.peek > .check { margin-top: calc((1lh - 13px) / 2); }
+.pill.peek > .dot { margin-top: calc((1lh - 9px) / 2); }
+.pill.peek > .icon { margin-top: calc((1lh - 12px) / 2); }
+.pill.peek > span.urgent { margin-top: calc((1lh - 15px) / 2); }
+.pill.peek > time { margin-top: calc((1em / 13 * 14 - 1em) * 1.45 / 2); }
+.pill.peek time:not(.urgent) { color: inherit; }
+.pill.peek.overdue :is(strong, time:not(.urgent)) { color: var(--late); }
+/* Kutucuğun kendi yerinden açılır ve oraya geri toplanır; -40px gölgeyi kesmemek içindir. */
+.pill.peek[data-open]:not(.closing) { clip-path: inset(-40px); }
+.pill.peek.closing { pointer-events: none; }
 .month.is-dragging, .month.is-dragging .pill { cursor: grabbing; }
-.more { height: 20px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 12px; }
+.more { height: 22px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 13px; }
 .more-panel {
   position: absolute; z-index: 8; top: 0; left: 0; width: max(100%, 230px); max-height: 320px; overflow: auto; padding: 10px;
   background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); animation: appear var(--fast) var(--ease);
 }
 .more-panel.from-right { left: auto; right: 0; }
 .more-panel.from-bottom { top: auto; bottom: 0; }
-.more-panel h3 { margin: 0 0 8px; font-size: 13px; }
-.more-panel .pill { height: 26px; font-size: 13px; }
+.more-panel h3 { margin: 0 0 8px; font-size: 14px; }
+.more-panel .pill { height: 28px; font-size: 15px; }
 
 .calendar { height: 100%; --grid: 60px repeat(var(--days), minmax(84px, 1fr)); }
 .scroller { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -262,7 +290,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .all-day { min-height: 26px; max-height: 110px; overflow-y: auto; scrollbar-width: none; } /* çubuk sütunları kaydırırdı */
 .all-day > span { padding: 4px 8px; font-size: 11px; color: var(--muted); }
 .all-day > div { min-width: 0; padding: 2px 3px 2px 0; border-left: 1px solid var(--line); }
-.chip { display: flex; align-items: center; gap: 5px; min-width: 0; margin-bottom: 2px; padding: 2px 6px; border-radius: 6px; background: var(--fill); color: var(--text); font-size: 12px; }
+.chip { display: flex; align-items: center; gap: 5px; min-width: 0; margin-bottom: 2px; padding: 2px 6px; border-radius: 6px; background: var(--fill); color: var(--text); font-size: 13px; }
 .chip .check { width: 13px; height: 13px; border-width: 1.5px; }
 .chip button:last-child { display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .chip.deadline { background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
@@ -289,14 +317,14 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .item {
   position: absolute; overflow: hidden; padding: 4px 26px 4px 12px; border-radius: 8px;
   background: var(--fill); color: var(--text); box-shadow: inset 3px 0 var(--edge);
-  cursor: grab; transition: box-shadow var(--fast), filter var(--fast); animation: appear var(--slow) var(--ease); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-size: 13px; line-height: 1.3;
+  cursor: grab; transition: box-shadow var(--fast), filter var(--fast); animation: appear var(--slow) var(--ease); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-size: 14px; line-height: 1.3;
 }
 .item strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.item time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.item time { font-size: 13px; font-variant-numeric: tabular-nums; }
 .item .check { position: absolute; top: 5px; right: 5px; }
 .item.short { display: flex; gap: 6px; align-items: center; padding-block: 0; line-height: 1; white-space: nowrap; }
-.item.short strong { font-size: 12px; line-height: 1.2; }
-.item.short time { font-size: 11px; flex-shrink: 99; overflow: hidden; margin-right: 6px; }
+.item.short strong { font-size: 13px; line-height: 1.2; }
+.item.short time { font-size: 12px; flex-shrink: 99; overflow: hidden; margin-right: 6px; }
 .item.short .check { width: 12px; height: 12px; top: calc(50% - 6px); right: 14px; }
 .item.short .check::after { inset: -2px; }
 /* Yan yana sıkışan kutucukta başlığa yer kalsın (ölçü iç boşluksuz genişliktir); tamamlama seçince çıkan çubukta da var. */
@@ -334,7 +362,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 
 .deadline-line { position: absolute; inset-inline: 0; z-index: 2; border-top: 2px solid var(--edge, var(--ink)); pointer-events: none; }
 .deadline-line span { position: absolute; right: 0; bottom: 0; max-width: 100%; display: flex; align-items: center; gap: 4px; padding: 1px 6px 1px 4px; border-radius: 4px 4px 0 0; background: var(--ink); color: var(--surface); pointer-events: auto; }
-.deadline-line button:last-child { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deadline-line button:last-child { display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deadline-line .check { width: 12px; height: 12px; }
 .deadline-line.overdue { --edge: var(--late); }
 .deadline-line.overdue span { background: var(--late); }
@@ -420,7 +448,7 @@ dialog footer .danger { margin-right: auto; }
 
 @media (max-width: 1180px) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 290px; grid-template-areas: 'bar bar' 'calendar tasks'; }
-  .sidebar, .menu .email { display: none; }
+  .sidebar, .sidebar-toggle, .menu .email { display: none; }
   .menu > div p { display: block; }
 }
 @media (max-width: 760px) {
@@ -446,6 +474,7 @@ dialog footer .danger { margin-right: auto; }
   .tabs button { flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px; background: none; color: var(--muted); font-size: 12px; }
   .tabs button[aria-pressed='true'] { color: var(--accent); }
   .month { --row: 18px; --head: 30px; }
+  .month header { font-size: 12px; }
   .month header span { padding: 0; text-align: center; }
   .cell { padding: 0 1px; }
   .cell > b { margin: 2px auto; }

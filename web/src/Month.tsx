@@ -1,9 +1,11 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react'
@@ -13,11 +15,14 @@ import { Check, isUrgent, Urgent } from './Check.tsx'
 import { Glide } from './Glide.tsx'
 import { Icon } from './Icon.tsx'
 import { monthGrid, monthRows, type MonthRow } from './month.ts'
+import { Peek } from './Peek.tsx'
 import { clock, DAY, formatDay, toDay, toMinutes, weekday } from './time.ts'
 import { tr } from './tr.ts'
 
 const DRAG_THRESHOLD_PX = 4
 const DOUBLE_CLICK_MS = 450
+/** Fare takvimde gezerken kutular açılıp kapanmasın. */
+const PEEK_DELAY_MS = 150
 
 type Drag = { entry: Entry; day: number | null; x: number; y: number }
 
@@ -43,7 +48,9 @@ type Props = {
 }
 
 const dayAt = (x: number, y: number) => {
-  const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>('.month [data-day]')
+  // Sürüklemenin ilk anında öne çıkan kutu hâlâ üstte olabilir.
+  const top = document.elementsFromPoint(x, y).find((e) => !e.closest('.peek'))
+  const cell = top?.closest<HTMLElement>('.month [data-day]')
   return cell ? Number(cell.dataset.day) : null
 }
 
@@ -58,6 +65,26 @@ export function Month(props: Props) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [capacity, setCapacity] = useState(3)
   const [expanded, setExpanded] = useState<number | null>(null)
+  const [peek, setPeek] = useState<{ id: string; day: number; node: HTMLElement; closing: boolean } | null>(null)
+  const peekTimer = useRef(0)
+  /** Açılan ya da açılmayı bekleyen kutucuk. */
+  const peekFor = useRef<HTMLElement | null>(null)
+  const peekQuietUntil = useRef(0)
+  const closePeek = useCallback(() => {
+    clearTimeout(peekTimer.current)
+    peekFor.current = null
+    setPeek((p) => p && { ...p, closing: true })
+  }, [])
+  const removePeek = useCallback(() => {
+    closePeek()
+    setPeek(null)
+  }, [closePeek])
+  /** Esc ve kaydırma: kutu kalkınca altında kalan fare, onu hemen yeniden açmasın. */
+  const dismissPeek = useCallback(() => {
+    peekQuietUntil.current = performance.now() + 250
+    closePeek()
+  }, [closePeek])
+  useEffect(() => () => clearTimeout(peekTimer.current), [])
 
   useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, null) }))
   useEffect(() => () => stopDrag.current?.(), [])
@@ -113,6 +140,7 @@ export function Month(props: Props) {
       if (!current) {
         if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < DRAG_THRESHOLD_PX) return
         setExpanded(null)
+        removePeek()
         if (grabbed !== null) onSelect({ type: 'entry', key: entryKey(entry) })
       }
       current = { entry, day: dayAt(e.clientX, e.clientY), x: e.clientX, y: e.clientY }
@@ -161,7 +189,21 @@ export function Month(props: Props) {
 
   const color = (e: Entry) => categories.find((c) => c.id === e.categoryId)?.color ?? 'gray'
 
-  const row = ({ entry, deadline }: MonthRow, day: number) => {
+  const rowId = ({ entry, deadline }: MonthRow) => `${entryKey(entry)}${deadline ? '!' : ''}`
+
+  /** Adı kesilmiş kutucuğu, bekledikten sonra bütün adıyla öne çıkarır. */
+  function openPeek(r: MonthRow, day: number, node: HTMLElement) {
+    if (performance.now() < peekQuietUntil.current) return
+    clearTimeout(peekTimer.current)
+    peekFor.current = node
+    peekTimer.current = window.setTimeout(() => {
+      const name = node.querySelector('strong')
+      if (name && name.scrollWidth > name.clientWidth && !stopDrag.current) setPeek({ id: rowId(r), day, node, closing: false })
+    }, PEEK_DELAY_MS)
+  }
+
+  /** Kutucuğun ve öne çıkan kopyasının ortak görünümü. */
+  const look = ({ entry, deadline }: MonthRow, day: number) => {
     const key = entryKey(entry)
     const time = deadline
       ? entry.deadline.length > 10 && clock(toMinutes(entry.deadline))
@@ -177,35 +219,74 @@ export function Month(props: Props) {
       selection?.type === 'entry' && selection.key === key && 'selected',
       drag && entryKey(drag.entry) === key && 'origin',
     ]
+    return {
+      time,
+      className: className.filter(Boolean).join(' '),
+      content: (
+        <>
+          {entry.kind === 'task' ? <Check entry={entry} onToggle={props.onToggle} /> : <i className="dot" />}
+          {deadline && <Icon name="flag" size={12} />}
+          {time ? <time className={isUrgent(entry) ? 'urgent' : ''}>{time}</time> : <Urgent entry={entry} />}
+          <strong>{entry.title}</strong>
+        </>
+      ),
+    }
+  }
+
+  const actions = ({ entry, deadline }: MonthRow, day: number) => {
+    const key = entryKey(entry)
+    return {
+      // Deadline, planı değil teslim tarihini gösterir; sürüklenerek yanlışlıkla değişmesin.
+      onPointerDown: (e: ReactPointerEvent) => void (!deadline && begin(e, entry, day)),
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation()
+        if (justDragged.current) return
+        onSelect({ type: 'entry', key })
+        if (!isSecondClick(key)) return
+        removePeek()
+        props.onOpen(entry)
+      },
+    }
+  }
+
+  const row = (r: MonthRow, day: number) => {
+    const { entry, deadline } = r
+    const key = entryKey(entry)
+    const { time, className, content } = look(r, day)
     return (
       <div
-        key={`${key}${deadline ? '!' : ''}`}
-        className={className.filter(Boolean).join(' ')}
+        key={rowId(r)}
+        className={className}
         data-id={entry.id}
         data-occurrence={entry.occurrence}
-        data-glide={`${key}${deadline ? '!' : ''}${entry.start && !deadline ? `+${day - toDay(entry.start)}` : ''}`}
+        data-glide={`${rowId(r)}${entry.start && !deadline ? `+${day - toDay(entry.start)}` : ''}`}
         role="button"
         tabIndex={0}
-        title={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}\n${tr.doubleClickEdits}`}
         aria-label={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}${time ? `, ${time}` : ''}${entry.priority === 3 ? `, ${tr.highPriority}` : ''}`}
-        // Deadline, planı değil teslim tarihini gösterir; sürüklenerek yanlışlıkla değişmesin.
-        onPointerDown={(e) => !deadline && begin(e, entry, day)}
-        onFocus={() => onSelect({ type: 'entry', key })}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (justDragged.current) return
+        {...actions(r, day)}
+        onPointerEnter={(e) => e.pointerType !== 'touch' && openPeek(r, day, e.currentTarget)}
+        onPointerLeave={(e) => {
+          // Öne çıkan kutu farenin altına gelince de asıl kutucuktan çıkılmış olur.
+          const to = e.relatedTarget
+          if (!(to instanceof Element && to.closest('.peek:not(.closing)'))) closePeek()
+        }}
+        onFocus={(e) => {
           onSelect({ type: 'entry', key })
-          if (isSecondClick(key)) props.onOpen(entry)
+          if (e.currentTarget.matches(':focus-visible')) openPeek(r, day, e.currentTarget)
+        }}
+        onBlur={(e) => {
+          const hovered = e.currentTarget.matches(':hover') || document.querySelector('.peek:hover')
+          if (peekFor.current === e.currentTarget && !hovered) closePeek()
         }}
         onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && props.onOpen(entry)}
       >
-        {entry.kind === 'task' ? <Check entry={entry} onToggle={props.onToggle} /> : <i className="dot" />}
-        {deadline && <Icon name="flag" size={12} />}
-        {time ? <time className={isUrgent(entry) ? 'urgent' : ''}>{time}</time> : <Urgent entry={entry} />}
-        <strong>{entry.title}</strong>
+        {content}
       </div>
     )
   }
+
+  const peeked = peek && monthRows(entries, peek.day).find((r) => rowId(r) === peek.id)
+  const peekLook = peeked && look(peeked, peek.day)
 
   return (
     <section className={`month ${drag ? 'is-dragging' : ''}`} aria-label={tr.calendar}>
@@ -226,6 +307,7 @@ export function Month(props: Props) {
             weekday(day) > 4 && 'weekend',
             day === today && 'today',
             drag?.day === day && 'target',
+            peek?.day === day && !peek.closing && 'peeked',
           ]
           return (
             <div
@@ -274,6 +356,20 @@ export function Month(props: Props) {
         })}
         </Glide>
       </div>
+      {peek && peekLook && (
+        <Peek key={`${peek.id} ${peek.day}`} node={peek.node} className={peekLook.className} closing={peek.closing} onClose={dismissPeek} onClosed={removePeek}
+          actions={{
+            ...actions(peeked, peek.day),
+            onPointerEnter: () => props.onHover(peek.day),
+            onPointerLeave: () => {
+              props.onHover(null)
+              closePeek()
+            },
+          }}
+        >
+          {peekLook.content}
+        </Peek>
+      )}
       {drag && (
         <div className="ghost" style={{ left: drag.x, top: drag.y }}>
           {drag.entry.title}
