@@ -17,7 +17,7 @@ func ptr[T any](v T) *T { return &v }
 
 func series(t *testing.T, start, rule string) Item {
 	t.Helper()
-	it, err := New(Patch{Title: ptr("Ders"), Start: &start, Recurrence: json.RawMessage(rule)}, ids())
+	it, err := New(Patch{Title: ptr("Ders"), Start: &start, Recurrence: json.RawMessage(rule)}, nil, ids())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestOverdue(t *testing.T) {
 	}
 	for _, c := range cases {
 		c.patch.Title = ptr("x")
-		it, err := New(c.patch, ids())
+		it, err := New(c.patch, nil, ids())
 		if err != nil {
 			t.Fatal(err)
 		}

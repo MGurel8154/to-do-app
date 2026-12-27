@@ -36,9 +36,9 @@ func set[T any](target *T, value *T) {
 	}
 }
 
-// New, varsayılan hatırlatmalarla yeni öğe kurar.
-func New(p Patch, newID func() string) (Item, error) {
-	it := Item{ID: newID(), Kind: KindTask, Reminders: DefaultReminders()}
+// New yeni öğe kurar. Yamada hatırlatma yoksa reminders kullanılır.
+func New(p Patch, reminders []Reminder, newID func() string) (Item, error) {
+	it := Item{ID: newID(), Kind: KindTask, Reminders: reminders}
 	if err := it.apply(p, "", newID); err != nil {
 		return Item{}, err
 	}

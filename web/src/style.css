@@ -432,6 +432,8 @@ dialog footer .danger { margin-right: auto; }
 .trash li button { flex: none; }
 .choices { display: grid; gap: 6px; }
 .choices button { justify-content: flex-start; padding: 11px 14px; }
+.confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.confirm p { width: 100%; margin: 0; }
 .report ul { margin: 0; padding: 0; max-height: 220px; overflow: auto; list-style: none; }
 .report li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
 .report li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

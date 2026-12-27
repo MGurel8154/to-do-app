@@ -11,7 +11,7 @@ const POLL_MS = 60_000
  * her istek bir öncekinin ürettiği sürümü kullanır.
  */
 export function usePlanner(from: string, to: string, onSignedOut: () => void) {
-  const [view, setView] = useState<View>({ entries: [], today: [], categories: [], lastCategoryId: '' })
+  const [view, setView] = useState<View>({ entries: [], today: [], categories: [], lastCategoryId: '', lastReminders: [] })
   const [toast, setToast] = useState<Toast | null>(null)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const pending = useRef(0)

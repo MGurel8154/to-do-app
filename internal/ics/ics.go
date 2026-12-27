@@ -237,7 +237,6 @@ func convert(e event, newID func() string) (planner.Item, *time.Location, string
 	it := planner.Item{
 		ID: newID(), Kind: planner.KindEvent, Title: cmp.Or(strings.TrimSpace(e.text("SUMMARY")), "(Başlıksız)"),
 		Note: e.text("DESCRIPTION"), Start: start.local, AllDay: start.allDay,
-		Reminders: planner.DefaultReminders(),
 	}
 	if place := e.text("LOCATION"); place != "" {
 		it.Note = strings.TrimSpace("Konum: " + place + "\n" + it.Note)

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -245,6 +246,19 @@ func (s *Store) Create(ctx context.Context, userID string, items []planner.Item)
 	return result, err
 }
 
+// Add kullanıcının tek tek eklediği öğeyi yazar ve onu "en son eklenen" yapar. Dosyadan aktarma Create kullanır.
+func (s *Store) Add(ctx context.Context, userID string, it planner.Item) (Result, error) {
+	var result Result
+	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
+		if result, err = s.save(ctx, tx, userID, []planner.Item{it}); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE users SET last_item = ? WHERE id = ?", it.ID, userID)
+		return err
+	})
+	return result, err
+}
+
 // Update öğeyi okuyup fn'nin döndürdüğü halleri yazar. version 0 değilse güncel sürümle eşleşmelidir.
 func (s *Store) Update(ctx context.Context, userID, id string, version int, fn func(planner.Item) ([]planner.Item, error)) (Result, error) {
 	var result Result
@@ -358,10 +372,10 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 			}
 			result.Versions[c.ID] = restored.Version
 			inverse = append(inverse, change{ID: c.ID, Before: current, Version: restored.Version})
-			// Önceki işlem de geri alınabilsin diye geçmişteki sürüm yeni sürüme taşınır.
-			if err := s.relabel(ctx, tx, userID, undoID, redo, c.ID, restored.Version); err != nil {
-				return err
-			}
+		}
+		// Önceki işlem de geri alınabilsin diye geçmişteki sürüm yeni sürüme taşınır.
+		if err := s.relabel(ctx, tx, userID, undoID, redo, result.Versions); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE history SET undone = 1 WHERE id = ?", undoID); err != nil {
 			return err
@@ -372,34 +386,55 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 	return result, err
 }
 
-// relabel aynı yöndeki (geri veya ileri) bir önceki işlemi öğenin yeni sürümüne bağlar.
-func (s *Store) relabel(ctx context.Context, tx *sql.Tx, userID string, undoID int64, redo bool, itemID string, version int) error {
-	var id int64
-	var encoded string
-	err := tx.QueryRowContext(ctx, `
-		SELECT h.id, h.changes FROM history h, json_each(h.changes) c
-		WHERE h.user_id = ? AND h.id < ? AND h.undone = 0 AND h.redo = ? AND c.value ->> 'id' = ?
-		ORDER BY h.id DESC LIMIT 1`, userID, undoID, redo, itemID).Scan(&id, &encoded)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	var changes []change
-	if err := json.Unmarshal([]byte(encoded), &changes); err != nil {
-		return err
-	}
-	for i := range changes {
-		if changes[i].ID == itemID {
-			changes[i].Version = version
-		}
-	}
-	updated, err := json.Marshal(changes)
+// relabel her öğenin aynı yöndeki (geri veya ileri) bir önceki işlemini öğenin yeni sürümüne bağlar.
+func (s *Store) relabel(ctx context.Context, tx *sql.Tx, userID string, undoID int64, redo bool, versions map[string]int) error {
+	ids, err := json.Marshal(slices.Collect(maps.Keys(versions)))
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE history SET changes = ? WHERE id = ?", string(updated), id)
-	return err
+	rows, err := tx.QueryContext(ctx, `
+		SELECT max(h.id), c.value ->> 'id' FROM history h, json_each(h.changes) c
+		WHERE h.user_id = ? AND h.id < ? AND h.undone = 0 AND h.redo = ? AND c.value ->> 'id' IN (SELECT value FROM json_each(?))
+		GROUP BY 2`, userID, undoID, redo, string(ids))
+	if err != nil {
+		return err
+	}
+	previous := map[int64]map[string]bool{}
+	if err := each(rows, func() error {
+		var id int64
+		var item string
+		err := rows.Scan(&id, &item)
+		if previous[id] == nil {
+			previous[id] = map[string]bool{}
+		}
+		previous[id][item] = true
+		return err
+	}); err != nil {
+		return err
+	}
+	for id, items := range previous {
+		var encoded string
+		if err := tx.QueryRowContext(ctx, "SELECT changes FROM history WHERE id = ?", id).Scan(&encoded); err != nil {
+			return err
+		}
+		var changes []change
+		if err := json.Unmarshal([]byte(encoded), &changes); err != nil {
+			return err
+		}
+		for i := range changes {
+			if items[changes[i].ID] {
+				changes[i].Version = versions[changes[i].ID]
+			}
+		}
+		updated, err := json.Marshal(changes)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE history SET changes = ? WHERE id = ?", string(updated), id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nullable(s string) any {

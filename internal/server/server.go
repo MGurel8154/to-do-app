@@ -128,6 +128,9 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"PUT /api/categories/{id}":            s.updateCategory,
 		"DELETE /api/categories/{id}":         s.deleteCategory,
 		"POST /api/import":                    s.importICS,
+		"GET /api/reminders":                  s.countReminders,
+		"DELETE /api/reminders":               s.clearReminders,
+		"POST /api/reminders/reset":           s.resetReminders,
 		"GET /api/push":                       s.pushKey,
 		"POST /api/push":                      s.subscribe,
 		"DELETE /api/push":                    s.unsubscribe,
@@ -187,6 +190,10 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) erro
 	if err != nil {
 		return err
 	}
+	reminders, err := s.store.LastReminders(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
 	// Sağdaki "Bugün" listesi, takvimde hangi dönem açık olursa olsun doludur.
 	dayStart, dayEnd := planner.Day(now)
 	todays, err := s.store.Visible(r.Context(), u.ID, dayStart, dayEnd, now)
@@ -195,7 +202,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) erro
 	}
 	return respond(w, map[string]any{
 		"today":   planner.Today(todays, now),
-		"entries": planner.Entries(items, from, to, now), "categories": categories, "lastCategoryId": last,
+		"entries": planner.Entries(items, from, to, now), "categories": categories, "lastCategoryId": last, "lastReminders": reminders,
 	})
 }
 
@@ -204,11 +211,15 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u store.User
 	if err := decode(r, &p); err != nil {
 		return err
 	}
-	it, err := planner.New(p, store.NewID)
+	reminders, err := s.store.LastReminders(r.Context(), u.ID)
 	if err != nil {
 		return err
 	}
-	result, err := s.store.Create(r.Context(), u.ID, []planner.Item{it})
+	it, err := planner.New(p, reminders, store.NewID)
+	if err != nil {
+		return err
+	}
+	result, err := s.store.Add(r.Context(), u.ID, it)
 	if err != nil {
 		return err
 	}

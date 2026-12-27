@@ -26,6 +26,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	fixedZone,
 	func(_ *Store, tx *sql.Tx) error { return addPosition(tx) },
 	addPush,
+	addLastItem,
 }
 
 var (

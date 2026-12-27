@@ -160,9 +160,10 @@ func TestCheckSendsEachReminderOnce(t *testing.T) {
 	if err := st.SaveSubscription(ctx, session, sub); err != nil {
 		t.Fatal(err)
 	}
+	reminders := []planner.Reminder{{Anchor: "start", Minutes: 60}, {Anchor: "deadline", Minutes: 24 * 60}}
 	if _, err := st.Create(ctx, user.ID, []planner.Item{
-		{ID: "ders", Kind: "task", Title: "Ders", Start: "2030-06-03T14:00", Duration: 60, Reminders: planner.DefaultReminders()},
-		{ID: "ödev", Kind: "task", Title: "Ödev", Deadline: "2030-06-04", Duration: 60, Reminders: planner.DefaultReminders()},
+		{ID: "ders", Kind: "task", Title: "Ders", Start: "2030-06-03T14:00", Duration: 60, Reminders: reminders},
+		{ID: "ödev", Kind: "task", Title: "Ödev", Deadline: "2030-06-04", Duration: 60, Reminders: reminders},
 	}); err != nil {
 		t.Fatal(err)
 	}

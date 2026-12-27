@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, ApiError, entryKey, type Entry, type Patch, type Scope, type User } from './api.ts'
+import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
 import { changedFields, copyFields, toFields, type Draft } from './draft.ts'
@@ -42,7 +42,7 @@ export function App() {
 
 type Question = { deleting: boolean; allowThis: boolean; resolve: (scope: Scope | null) => void }
 
-function blankEntry(at: number, categoryId: string, duration = 60): Entry {
+function blankEntry(at: number, categoryId: string, reminders: Reminder[], duration = 60): Entry {
   return {
     id: '',
     occurrence: '',
@@ -59,11 +59,7 @@ function blankEntry(at: number, categoryId: string, duration = 60): Entry {
     overdue: false,
     subtasks: [],
     recurrence: null,
-    reminders: [
-      { anchor: 'start', minutes: 60, at: '' },
-      { anchor: 'deadline', minutes: 2 * DAY, at: '' },
-      { anchor: 'deadline', minutes: DAY, at: '' },
-    ],
+    reminders,
     position: 0,
     version: 0,
   }
@@ -197,7 +193,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   }
 
   function openNew(at: number, duration?: number) {
-    setEditing(blankEntry(at, lastCategoryId, duration))
+    setEditing(blankEntry(at, lastCategoryId, view.lastReminders, duration))
   }
   function openNewOn(day: number) {
     const nextHour = Math.min(23, Math.floor(minuteOfDay(now) / 60) + 1)
@@ -432,7 +428,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             onDrop={(entry, start, duration) => void reschedule(entry, { start: fromMinutes(start), duration, allDay: false })}
             onOpen={setEditing}
             onCreate={openNew}
-            blank={(at) => blankEntry(at, lastCategoryId, 15)}
+            blank={(at) => blankEntry(at, lastCategoryId, view.lastReminders, 15)}
             onToggle={toggle}
           />
         )}
@@ -518,7 +514,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         />
       )}
       {dialog === 'categories' && <CategoryDialog categories={view.categories} planner={planner} onClose={() => setDialog(null)} />}
-      {dialog === 'notifications' && <NotificationDialog onClose={() => setDialog(null)} />}
+      {dialog === 'notifications' && <NotificationDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
       {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}

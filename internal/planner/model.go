@@ -83,14 +83,6 @@ type Reminder struct {
 	At      string `json:"at"`
 }
 
-func DefaultReminders() []Reminder {
-	return []Reminder{
-		{Anchor: "start", Minutes: 60},
-		{Anchor: "deadline", Minutes: 2 * 24 * 60},
-		{Anchor: "deadline", Minutes: 24 * 60},
-	}
-}
-
 func (it Item) Clone() Item {
 	it.Subtasks = slices.Clone(it.Subtasks)
 	it.Reminders = slices.Clone(it.Reminders)

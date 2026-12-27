@@ -36,7 +36,9 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Türkçe arayüz, pazartesi başlangıç, 24 saat biçimi, sisteme uyan açık/koyu tema. Metinler ayrı dosyadadır.
 
 ## Bildirimler
-- Varsayılan: planlanan saatten 1 saat önce, deadline'dan 2 ve 1 gün önce. Her öğede değiştirilebilir.
+- Hazır hatırlatma yoktur. Yeni öğe, en son eklenen öğenin hatırlatmalarıyla gelir; belirli bir ana bağlı olanlar kopyalanmaz. Her öğede değiştirilebilir.
+- `.ics` ile gelenler hatırlatmasızdır ve "en son eklenen" sayılmaz.
+- Bildirimler penceresinden sonraki öğeler için sıfırlanabilir veya bütün öğelerin hatırlatmaları tek seferde kaldırılabilir (geri alınabilir).
 - Deadline saatliyse uyarı aynı saatte, saatsizse 09:00'da gelir. Tüm gün öğelerinde de süre 09:00'dan geriye sayılır.
 - Bildirim her cihazda ayrı açılır (hesap menüsü). Çıkış yapılınca veya parola değişince o cihaza bildirim gitmez.
 - Sunucu kapalı kaldıysa açılınca en çok son 6 saatin hatırlatmaları gönderilir.

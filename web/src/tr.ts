@@ -146,6 +146,16 @@ export const tr = {
     sent: 'Gönderildi. Birkaç saniye içinde gelmeli.',
     failed: 'Bildirimler açılamadı. Yeniden dene.',
   },
+  reminderSettings: {
+    note: 'Yeni öğe, en son eklediğin öğenin hatırlatmalarıyla gelir.',
+    reset: 'Gelecekteki görev/etkinlikler için hatırlatmaları sıfırla',
+    resetDone: 'Sıfırlandı. Sonraki yeni öğe hatırlatmasız gelecek; var olanlar değişmedi.',
+    clear: 'Bütün hatırlatmaları kaldır',
+    clearAsk: (n: number) => `${n} öğenin hatırlatmaları kaldırılacak. Öğelerin kendisi silinmez.`,
+    clearConfirm: 'Hepsini kaldır',
+    cleared: 'Hatırlatmalar kaldırıldı',
+    nothing: 'Hatırlatması olan öğe yok.',
+  },
 
   scopeTitle: 'Bu öğe tekrarlanıyor',
   scopeEdit: 'Değişiklik hangilerine uygulansın?',
