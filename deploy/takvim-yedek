@@ -1,0 +1,19 @@
+#!/bin/sh
+# Kullanım: takvim-yedek VERİTABANI KLASÖR
+# Veritabanının tutarlı bir kopyasını alır, sağlamsa saklar, en yeni 30 yedeği tutar.
+set -eu
+umask 077
+db=$1
+dir=$2
+new="$dir/.yeni.db"
+rm -f "$new"
+sqlite3 -readonly -bail -cmd '.timeout 10000' "$db" "VACUUM INTO '$new'"
+result=$(sqlite3 -readonly "$new" 'PRAGMA integrity_check')
+if [ "$result" != ok ]; then
+	echo "yedek bozuk: $result" >&2
+	exit 1
+fi
+name="takvim-$(TZ='<+03>-3' date +%Y-%m-%d-%H%M%S).db"
+mv "$new" "$dir/$name"
+ls -1 "$dir" | grep '^takvim-.*\.db$' | sort -r | tail -n +31 | while read -r old; do rm -- "$dir/$old"; done
+echo "yedek alındı: $name"

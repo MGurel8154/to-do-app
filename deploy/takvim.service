@@ -1,0 +1,21 @@
+[Unit]
+Description=Takvim
+After=network.target
+
+[Service]
+User=takvim
+Group=takvim
+ExecStart=/usr/local/bin/takvim serve -db /var/lib/takvim/takvim.db -addr 127.0.0.1:8080
+Restart=on-failure
+RestartSec=5
+StateDirectory=takvim
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

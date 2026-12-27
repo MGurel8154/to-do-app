@@ -10,3 +10,4 @@ playwright-report/
 *.yedek
 .env
 /handoff*.md
+/deploy/takvim

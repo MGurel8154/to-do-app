@@ -36,6 +36,17 @@ claude mcp add --scope user --transport http takvim https://takvim.example.com/m
 
 Listeleme, arama, ekleme, düzenleme, tamamlama, silme ve geri alma araçları vardır.
 
+## Sunucuya kurma
+`deploy/` klasöründe systemd servisi, gece yedeği ve `guncelle` betiği durur. Yeni sürüm için:
+
+```sh
+make server                                  # deploy/takvim: her Linux'ta çalışan tek dosya
+scp deploy/takvim deploy/guncelle SUNUCU:kurulum/
+ssh -t SUNUCU sudo kurulum/guncelle          # açılmazsa eski sürüme ve veriye kendiliğinden döner
+```
+
+`deploy/deneme.sh` bu betiği yerelde sınar.
+
 ## Geliştirme
 `./takvim serve` açıkken `cd web && npm run dev` arayüzü anında yenilenen biçimde `http://localhost:5173` adresinde açar.
 

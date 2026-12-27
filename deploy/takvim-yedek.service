@@ -1,0 +1,16 @@
+[Unit]
+Description=Takvim gece yedeği
+
+[Service]
+Type=oneshot
+User=takvim
+Group=takvim
+ExecStart=/usr/local/bin/takvim-yedek /var/lib/takvim/takvim.db /var/lib/takvim-yedek
+StateDirectory=takvim takvim-yedek
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes

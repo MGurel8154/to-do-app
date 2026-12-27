@@ -1,8 +1,12 @@
-.PHONY: build run test e2e
+.PHONY: build run test e2e server
 
 build: web/node_modules
 	cd web && npm run build
 	go build -o takvim ./cmd/takvim
+
+server: web/node_modules
+	cd web && npm run build
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o deploy/takvim ./cmd/takvim
 
 run: build
 	./takvim serve
