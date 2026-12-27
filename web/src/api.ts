@@ -37,6 +37,7 @@ export type Category = { id: string; name: string; color: Color; version: number
 export type View = { entries: Entry[]; today: Entry[]; categories: Category[]; lastCategoryId: string; lastReminders: Reminder[] }
 export type Trashed = { id: string; title: string; start: string; allDay: boolean; repeats: boolean; deletedOn: string }
 export type User = { email: string; owner: boolean }
+export type AccessKey = { id: number; name: string; createdAt: string; usedAt: string }
 export type Invite = { id: number; createdAt: string; expiresAt: string }
 export type Result = { undoId: number; versions: Record<string, number> }
 
@@ -89,6 +90,9 @@ export const api = {
   register: (email: string, password: string, invite: string) => call<User>('POST', '/register', { email, password, invite }),
   changePassword: (current: string, next: string) => call<void>('POST', '/password', { current, next }),
   deleteAccount: (password: string) => call<void>('POST', '/account/delete', { password }),
+  keys: () => call<AccessKey[]>('GET', '/keys'),
+  createKey: (name: string) => call<{ key: string }>('POST', '/keys', { name }),
+  deleteKey: (id: number) => call<void>('DELETE', `/keys/${id}`),
   invites: () => call<Invite[]>('GET', '/invites'),
   createInvite: () => call<{ code: string }>('POST', '/invites'),
   deleteInvite: (id: number) => call<void>('DELETE', `/invites/${id}`),

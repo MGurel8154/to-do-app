@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type Invite } from './api.ts'
+import { api, type AccessKey, type Invite } from './api.ts'
 import { codeOf, Field, Secret } from './fields.tsx'
 import { Icon } from './Icon.tsx'
 import { Modal } from './Modal.tsx'
@@ -73,8 +73,9 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
 
 export function AccountDialog({ onClose, onDeleted }: { onClose: () => void; onDeleted: () => void }) {
   return (
-    <Modal title={tr.accountSettings.title} className="small account" onClose={onClose}>
+    <Modal title={tr.accountSettings.title} className="small account trash" onClose={onClose}>
       <PasswordForm />
+      <KeyForm />
       <DeleteForm onDeleted={onDeleted} />
     </Modal>
   )
@@ -119,6 +120,73 @@ function PasswordForm() {
           {tr.accountSettings.password}
         </button>
       </form>
+    </details>
+  )
+}
+
+function KeyForm() {
+  const [keys, setKeys] = useState<AccessKey[]>([])
+  const [fresh, setFresh] = useState('')
+  const [error, setError] = useState('')
+  const load = () => api.keys().then(setKeys, (e: unknown) => setError(errorText(codeOf(e))))
+  useEffect(() => void load(), [])
+
+  async function act(action: () => Promise<void>) {
+    setError('')
+    try {
+      await action()
+    } catch (e) {
+      setError(errorText(codeOf(e)))
+    }
+    await load()
+  }
+
+  return (
+    <details onToggle={() => void load()}>
+      <summary>{tr.accountSettings.keys}</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          const form = e.currentTarget
+          void act(async () => {
+            setFresh((await api.createKey(String(new FormData(form).get('name')))).key)
+            form.reset()
+          })
+        }}
+      >
+        <p className="hint">{tr.accountSettings.keysNote}</p>
+        <Field label={tr.accountSettings.keyName} name="name" hint={tr.accountSettings.keyExample} error={error} maxLength={50} autoComplete="off" required />
+        <button className="primary">{tr.accountSettings.keyCreate}</button>
+      </form>
+      {fresh && (
+        <>
+          <Secret key={fresh} label={tr.accountSettings.keys} value={fresh} />
+          <p className="hint">{tr.accountSettings.keyOnce}</p>
+        </>
+      )}
+      <ul>
+        {keys.map((k) => (
+          <li key={k.id}>
+            <div>
+              <strong>{k.name}</strong>
+              <small>{k.usedAt ? tr.accountSettings.keyUsed(day(k.usedAt)) : tr.accountSettings.keyUnused}</small>
+            </div>
+            <button
+              type="button"
+              className="danger"
+              aria-label={`${k.name}: ${tr.accountSettings.keyRevoke}`}
+              onClick={() =>
+                void act(async () => {
+                  await api.deleteKey(k.id)
+                  setFresh('')
+                })
+              }
+            >
+              {tr.accountSettings.keyRevoke}
+            </button>
+          </li>
+        ))}
+      </ul>
     </details>
   )
 }

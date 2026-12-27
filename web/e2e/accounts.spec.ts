@@ -55,3 +55,17 @@ test('davetle hesap açılır, parola değişir, hesap silinir', async ({ page, 
   await guest.reload()
   await expect(guest.getByRole('button', { name: 'Giriş yap' })).toBeVisible()
 })
+
+test('erişim anahtarı üretilir, bir kez gösterilir ve iptal edilir', async ({ page, request }) => {
+  await page.locator('.menu summary').click()
+  await page.getByRole('button', { name: 'Hesap ayarları' }).click()
+  await page.locator('summary', { hasText: 'Erişim anahtarları' }).click()
+  await page.getByLabel('Nerede kullanılacak?').fill('deneme')
+  await page.getByRole('button', { name: 'Anahtar üret' }).click()
+  const key = await page.getByRole('textbox', { name: 'Erişim anahtarları' }).inputValue()
+  const me = () => request.get('/api/me', { headers: { Authorization: `Bearer ${key}` } }).then((r) => r.status())
+  expect(await me()).toBe(200)
+  await page.getByRole('button', { name: 'deneme: İptal et' }).click()
+  await expect(page.getByRole('textbox', { name: 'Erişim anahtarları' })).toHaveCount(0)
+  expect(await me()).toBe(401)
+})

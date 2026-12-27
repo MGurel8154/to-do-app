@@ -172,7 +172,26 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 
 type authed func(http.ResponseWriter, *http.Request, store.User) error
 
+// auth tarayıcı oturumunu veya erişim anahtarını kabul eder.
 func (s *Server) auth(next authed) handler {
+	session := s.session(next)
+	return func(w http.ResponseWriter, r *http.Request) error {
+		key := bearer(r)
+		if key == "" {
+			return session(w, r)
+		}
+		user, err := s.store.UserByKey(r.Context(), tokenHash(key), s.now())
+		if errors.Is(err, store.ErrNotFound) {
+			return apiError{http.StatusUnauthorized, "bad_key"}
+		} else if err != nil {
+			return err
+		}
+		return next(w, r, user)
+	}
+}
+
+// session yalnızca tarayıcı oturumunu kabul eder: anahtarla hesap, parola veya başka anahtar yönetilemez.
+func (s *Server) session(next authed) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		c, err := r.Cookie(cookieName)
 		if err != nil {

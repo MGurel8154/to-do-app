@@ -49,6 +49,18 @@ test('gelen bildirim gösterilir, dokununca öğe seçilir', async ({ page, cont
   await reload(page)
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
 
+  // Gerçek bildirim masaüstüne düşer ve oradan kapatılabilir; gösterme çağrısı service worker'ın içinde yakalanır.
+  const worker = context.serviceWorkers().find((w) => w.url().endsWith('/sw.js')) ?? (await context.waitForEvent('serviceworker'))
+  type Shown = { title: string; body: string; closed: boolean; data: unknown }
+  type Scope = { shown?: Shown; registration: { showNotification: unknown }; dispatchEvent: (e: Event) => void }
+  await worker.evaluate(() => {
+    const scope = self as unknown as Scope
+    scope.registration.showNotification = async (title: string, options: { body: string; data: unknown }) => {
+      scope.shown = { title, body: options.body, data: options.data, closed: false }
+    }
+  })
+  const shown = () => worker.evaluate(() => (self as unknown as Scope).shown)
+
   const cdp = await context.newCDPSession(page)
   const registration = new Promise<string>((resolve) =>
     cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
@@ -62,19 +74,15 @@ test('gelen bildirim gösterilir, dokununca öğe seçilir', async ({ page, cont
     registrationId: await registration,
     data: JSON.stringify({ title: 'Diş hekimi', body: 'Bugün 14:00', tag: `${id}/`, id, occurrence: '' }),
   })
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body}`))
-  await expect.poll(shown).toEqual(['Diş hekimi: Bugün 14:00'])
+  await expect.poll(shown).toMatchObject({ title: 'Diş hekimi', body: 'Bugün 14:00', data: { id, occurrence: '' } })
 
-  // Gerçek dokunuş taklit edilemez; aynı olay service worker'ın içinde yayılır.
-  const worker = context.serviceWorkers().find((w) => w.url().endsWith('/sw.js'))!
-  await worker.evaluate(async () => {
-    const scope = self as unknown as { registration: ServiceWorkerRegistration; dispatchEvent: (e: Event) => void }
-    const [notification] = await scope.registration.getNotifications()
-    const Click = (self as unknown as { NotificationEvent: new (type: string, init: object) => Event }).NotificationEvent
-    scope.dispatchEvent(new Click('notificationclick', { notification }))
+  await worker.evaluate(() => {
+    const scope = self as unknown as Scope
+    const notification = { data: scope.shown!.data, close: () => (scope.shown!.closed = true) }
+    scope.dispatchEvent(Object.assign(new Event('notificationclick'), { notification, waitUntil: (work: Promise<unknown>) => work.catch(() => {}) }))
   })
   await expect(page.getByRole('toolbar', { name: 'Diş hekimi' })).toBeVisible()
-  await expect.poll(shown).toEqual([])
+  expect(await shown()).toMatchObject({ closed: true })
 })
 
 test('uygulama kapalıyken bildirimden açılış öğeye gider ve adresi temizler', async ({ page }) => {

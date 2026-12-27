@@ -134,17 +134,24 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"GET /api/reminders":                  s.countReminders,
 		"DELETE /api/reminders":               s.clearReminders,
 		"POST /api/reminders/reset":           s.resetReminders,
-		"POST /api/password":                  s.changePassword,
-		"POST /api/account/delete":            s.deleteAccount,
-		"GET /api/invites":                    s.listInvites,
-		"POST /api/invites":                   s.createInvite,
-		"DELETE /api/invites/{id}":            s.deleteInvite,
-		"GET /api/push":                       s.pushKey,
-		"POST /api/push":                      s.subscribe,
-		"DELETE /api/push":                    s.unsubscribe,
-		"POST /api/push/test":                 s.testPush,
 	} {
 		mux.Handle(pattern, s.auth(h))
+	}
+	for pattern, h := range map[string]authed{
+		"POST /api/password":       s.changePassword,
+		"POST /api/account/delete": s.deleteAccount,
+		"GET /api/invites":         s.listInvites,
+		"POST /api/invites":        s.createInvite,
+		"DELETE /api/invites/{id}": s.deleteInvite,
+		"GET /api/push":            s.pushKey,
+		"POST /api/push":           s.subscribe,
+		"DELETE /api/push":         s.unsubscribe,
+		"POST /api/push/test":      s.testPush,
+		"GET /api/keys":            s.listKeys,
+		"POST /api/keys":           s.createKey,
+		"DELETE /api/keys/{id}":    s.deleteKey,
+	} {
+		mux.Handle(pattern, s.session(h))
 	}
 	mux.Handle("/api/", handler(func(http.ResponseWriter, *http.Request) error {
 		return apiError{http.StatusNotFound, "not_found"}

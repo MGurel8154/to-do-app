@@ -28,6 +28,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	addPush,
 	addLastItem,
 	addInvites,
+	addKeys,
 }
 
 var (
