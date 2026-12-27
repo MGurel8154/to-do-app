@@ -224,7 +224,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .month header { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 8px 0 6px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
 .month header span { padding: 0 10px; }
 .month-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 0; }
-.cell { position: relative; min-width: 0; padding: 0 4px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color var(--fast); }
+.cell { position: relative; min-width: 0; padding: 0 4px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color var(--fast); }
 .cell:nth-child(7n) { border-right: 0; }
 .cell.weekend { background: color-mix(in oklab, var(--surface), var(--bg) 45%); }
 @media (hover: hover) { .cell:is(:hover, .peeked) { background: color-mix(in oklab, var(--surface), var(--accent-soft) 45%); } }
@@ -272,6 +272,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .pill.peek[data-open]:not(.closing) { clip-path: inset(-40px); }
 .pill.peek.closing { pointer-events: none; }
 .month.is-dragging, .month.is-dragging .pill { cursor: grabbing; }
+.month.is-dragging .more-panel { visibility: hidden; }
 .more { height: 22px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 13px; }
 .more-panel {
   position: absolute; z-index: 8; top: 0; left: 0; width: max(100%, 230px); max-height: 320px; overflow: auto; padding: 10px;
@@ -372,12 +373,15 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .deadline-line.done { opacity: 0.55; text-decoration: line-through; }
 
 .ghost { position: fixed; z-index: 30; max-width: 240px; padding: 7px 12px; border-radius: 8px; background: var(--ink); color: var(--surface); font-weight: 600; box-shadow: var(--shadow); pointer-events: none; rotate: 1.5deg; left: 0; top: 0; translate: 10px 10px; }
+/* Parmağın altında kalmasın, ekranın yanından taşmasın. */
+@media (pointer: coarse) { .month .ghost { width: max-content; translate: calc(var(--at) * -100%) calc(-100% - 28px); } }
 .actions {
   position: absolute; inset-inline: 0; bottom: 16px; z-index: 9; width: fit-content; max-width: calc(100% - 16px); margin-inline: auto; overflow-x: auto; scrollbar-width: none;
   display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); white-space: nowrap; animation: rise var(--slow) var(--ease);
 }
 .actions span { padding: 0 8px; font-variant-numeric: tabular-nums; }
 .actions button { border-color: transparent; background: none; }
+.actions .close { display: none; }
 
 dialog { width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 dialog:focus { outline: none; }
@@ -509,12 +513,16 @@ dialog footer .danger { margin-right: auto; }
   .cell > .more { height: 16px; width: 100%; padding: 0; font-size: 11px; }
   .cell > .more span { display: none; }
   .more-panel .pill { height: 38px; }
-  .actions button { min-height: 42px; padding: 9px 10px; }
-  .actions { bottom: 10px; }
+  /* Takvimin üstünü kapatmaz: seçim sürerken alttaki sekmelerin yerine geçer. */
+  .tab-calendar:has(.actions) .tabs { visibility: hidden; }
+  .actions { position: fixed; bottom: 0; width: auto; max-width: none; margin: 0; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 0; background: var(--surface); box-shadow: none; animation: none; }
+  .actions span { flex: 1; text-align: center; }
+  .actions button, .actions .close { display: inline-flex; flex: 1 1 0; flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px 2px; font-size: 12px; }
+  .actions .icon { width: 20px; height: 20px; }
   .swatches label { padding: 6px 2px; }
   .category { flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
   .category > input { flex-basis: 100%; }
-  .toast-area { inset: auto 12px calc(env(safe-area-inset-bottom) + 124px) 12px; }
+  .toast-area { inset: auto 12px calc(env(safe-area-inset-bottom) + 72px) 12px; }
   dialog { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

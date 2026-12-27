@@ -10,7 +10,7 @@ import {
   type Ref,
 } from 'react'
 import { entryKey, type Category, type Entry } from './api.ts'
-import type { CalendarHandle, Selection } from './Calendar.tsx'
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { Check, isUrgent, Urgent } from './Check.tsx'
 import { Glide } from './Glide.tsx'
 import { Icon } from './Icon.tsx'
@@ -60,6 +60,7 @@ export function Month(props: Props) {
   const today = Math.floor(props.now / DAY)
   const body = useRef<HTMLDivElement>(null)
   const stopDrag = useRef<(() => void) | null>(null)
+  const dragging = useRef(false)
   const justDragged = useRef(false)
   const lastClick = useRef({ key: '', at: 0 })
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -87,7 +88,16 @@ export function Month(props: Props) {
   useEffect(() => () => clearTimeout(peekTimer.current), [])
 
   useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, null) }))
-  useEffect(() => () => stopDrag.current?.(), [])
+  useEffect(() => {
+    // Basılı tutup taşırken tarayıcı sayfayı kaydırmaya başlamasın. React'in dokunma dinleyicisi pasiftir, bunu yapamaz.
+    const element = body.current!
+    const block = (e: TouchEvent) => dragging.current && e.preventDefault()
+    element.addEventListener('touchmove', block, { passive: false })
+    return () => {
+      element.removeEventListener('touchmove', block)
+      stopDrag.current?.()
+    }
+  }, [])
   useEffect(() => setExpanded(null), [first])
 
   useEffect(() => {
@@ -132,31 +142,44 @@ export function Month(props: Props) {
   }, [expanded])
 
   function begin(event: ReactPointerEvent, entry: Entry, grabbed: number | null) {
-    if (event.button !== 0 || event.pointerType === 'touch' || stopDrag.current) return
+    if (event.button !== 0 || stopDrag.current) return
     const { pointerId, clientX, clientY } = event
+    const longPress = event.pointerType === 'touch'
     let current: Drag | null = null
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return
-      if (!current) {
-        if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < DRAG_THRESHOLD_PX) return
-        setExpanded(null)
-        removePeek()
-        if (grabbed !== null) onSelect({ type: 'entry', key: entryKey(entry) })
-      }
-      current = { entry, day: dayAt(e.clientX, e.clientY), x: e.clientX, y: e.clientY }
+    let timer = 0
+    const update = (x: number, y: number) => {
+      current = { entry, day: dayAt(x, y), x, y }
       setDrag(current)
     }
+    const start = (x: number, y: number) => {
+      dragging.current = true
+      removePeek()
+      if (grabbed !== null) onSelect({ type: 'entry', key: entryKey(entry) })
+      update(x, y)
+    }
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return
+      if (current) return update(e.clientX, e.clientY)
+      const distance = Math.hypot(e.clientX - clientX, e.clientY - clientY)
+      if (longPress) {
+        if (distance > LONG_PRESS_SLOP_PX) stop()
+      } else if (distance >= DRAG_THRESHOLD_PX) start(e.clientX, e.clientY)
+    }
     const stop = () => {
+      clearTimeout(timer)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('blur', stop)
       window.removeEventListener('keydown', key, true)
       if (current) {
+        // Gün listesi sürüklerken yalnızca gizlenir: dokunulan kutucuk silinirse dokunma olayları kesilir.
+        setExpanded(null)
         // Bırakmanın ardından gelen click seçimi değiştirmesin.
         justDragged.current = true
         setTimeout(() => (justDragged.current = false))
       }
+      dragging.current = false
       stopDrag.current = null
       setDrag(null)
     }
@@ -166,6 +189,9 @@ export function Month(props: Props) {
       stop()
       if (day !== null && day !== grabbed) props.onDrop(entry, day, grabbed)
     }
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) stop()
+    }
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
@@ -173,10 +199,11 @@ export function Month(props: Props) {
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', stop)
+    window.addEventListener('pointercancel', cancel)
     window.addEventListener('blur', stop)
     window.addEventListener('keydown', key, true)
     stopDrag.current = stop
+    if (longPress) timer = window.setTimeout(() => start(clientX, clientY), LONG_PRESS_MS)
   }
 
   /** Çift tık elle sayılır: iOS çift dokunuşta dblclick olayını her zaman göndermez. */
@@ -238,6 +265,8 @@ export function Month(props: Props) {
     return {
       // Deadline, planı değil teslim tarihini gösterir; sürüklenerek yanlışlıkla değişmesin.
       onPointerDown: (e: ReactPointerEvent) => void (!deadline && begin(e, entry, day)),
+      // Android'de basılı tutmak sağ tık menüsünü açıp taşımayı keser.
+      onContextMenu: (e: MouseEvent) => stopDrag.current && e.preventDefault(),
       onClick: (e: MouseEvent) => {
         e.stopPropagation()
         if (justDragged.current) return
@@ -371,7 +400,7 @@ export function Month(props: Props) {
         </Peek>
       )}
       {drag && (
-        <div className="ghost" style={{ left: drag.x, top: drag.y }}>
+        <div className="ghost" style={{ left: drag.x, top: drag.y, ['--at' as string]: drag.x / innerWidth }}>
           {drag.entry.title}
         </div>
       )}

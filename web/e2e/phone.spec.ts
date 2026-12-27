@@ -1,6 +1,6 @@
-import { expect, type CDPSession, type Page } from '@playwright/test'
-import { nowLocal } from '../src/time.ts'
-import { add, entries, reload, showView, test } from './helpers.ts'
+import { expect, type CDPSession, type Locator, type Page } from '@playwright/test'
+import { nowLocal, toDay } from '../src/time.ts'
+import { add, api, entries, reload, showView, test } from './helpers.ts'
 
 test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
 
@@ -10,12 +10,12 @@ async function touch(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchE
   await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
 }
 
-async function swipe(page: Page, x: number, y: number, dy: number, holdMs: number) {
+async function swipe(page: Page, x: number, y: number, dy: number, holdMs: number, dx = 0) {
   const cdp = await page.context().newCDPSession(page)
   await touch(cdp, 'touchStart', x, y)
   await page.waitForTimeout(holdMs)
   for (let i = 1; i <= 8; i++) {
-    await touch(cdp, 'touchMove', x, y + (dy * i) / 8)
+    await touch(cdp, 'touchMove', x + (dx * i) / 8, y + (dy * i) / 8)
     await page.waitForTimeout(16)
   }
   await touch(cdp, 'touchEnd')
@@ -63,4 +63,56 @@ test('sayfa yana taşmaz, görevler ayrı sekmededir', async ({ page }) => {
   await expect(page.getByPlaceholder('Yeni görev')).toBeVisible()
   await expect(page.locator('.calendar')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+/** Kutucuğu parmakla başka günün ortasına götürür. */
+async function carry(page: Page, pill: Locator, day: string, holdMs: number) {
+  const from = (await pill.boundingBox())!
+  const to = (await page.locator(`.cell[data-day="${toDay(day)}"]`).boundingBox())!
+  const [x, y] = [from.x + from.width / 2, from.y + from.height / 2]
+  await swipe(page, x, y, to.y + to.height / 2 - y, holdMs, to.x + to.width / 2 - x)
+}
+
+const startOf = async (page: Page, id: string) =>
+  (await api<{ entries: { id: string; start: string }[] }>(page, 'GET', `/view?from=${month}-01&to=${month}-28`)).entries.find((e) => e.id === id)?.start
+
+const month = today.slice(0, 7)
+
+test('ay görünümünde basılı tutmak öğeyi başka güne taşır, kısa kaydırma taşımaz', async ({ page }) => {
+  const id = await add(page, { title: 'Toplantı', start: `${month}-10T11:00`, duration: 60 })
+  await reload(page)
+  await showView(page, 'Ay')
+  const pill = page.locator(`.cell > [data-id="${id}"]`)
+  await carry(page, pill, `${month}-19`, 0)
+  await page.waitForTimeout(500)
+  expect(await startOf(page, id)).toBe(`${month}-10T11:00`)
+  await carry(page, pill, `${month}-19`, 450)
+  await expect.poll(() => startOf(page, id)).toBe(`${month}-19T11:00`)
+  await expect(page.locator('.ghost')).toHaveCount(0)
+})
+
+test('ay görünümünde "+N" listesinden de basılı tutup taşınır', async ({ page }) => {
+  const ids: string[] = []
+  for (let i = 0; i < 9; i++) ids.push(await add(page, { title: `Öğe ${i}`, start: `${month}-10T1${i}:00`, duration: 30 }))
+  await reload(page)
+  await showView(page, 'Ay')
+  await page.locator(`.cell[data-day="${toDay(`${month}-10`)}"] .more`).tap()
+  await carry(page, page.locator(`.more-panel [data-id="${ids[5]}"]`), `${month}-19`, 450)
+  await expect.poll(() => startOf(page, ids[5])).toBe(`${month}-19T15:00`)
+  await expect(page.locator('.more-panel')).toHaveCount(0)
+})
+
+test('seçilen öğenin düğmeleri takvimi kapatmaz, sekmelerin yerine gelir', async ({ page }) => {
+  const id = await add(page, { title: 'Toplantı', start: `${month}-10T11:00`, duration: 60 })
+  await reload(page)
+  await showView(page, 'Ay')
+  const tabs = (await page.locator('.tabs').boundingBox())!
+  await page.locator(`.cell > [data-id="${id}"]`).tap()
+  const bar = page.locator('.actions')
+  await expect(bar.getByRole('button')).toHaveText(['Düzenle', 'Kopyala', 'Tamamla', 'Sil', 'Kapat'])
+  expect(await bar.boundingBox()).toEqual(tabs)
+  await expect(page.locator('.tabs')).toBeHidden()
+  await bar.getByRole('button', { name: 'Kapat' }).tap()
+  await expect(bar).toHaveCount(0)
+  await expect(page.locator('.tabs')).toBeVisible()
 })

@@ -478,6 +478,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
               <Icon name="trash" size={16} />
               {tr.remove}
             </button>
+            <button type="button" className="close" onClick={() => setSelection(null)}>
+              <Icon name="close" size={16} />
+              {tr.close}
+            </button>
           </div>
         )}
         {slot !== null && (
@@ -495,6 +499,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
                 {tr.paste}
               </button>
             )}
+            <button type="button" className="close" onClick={() => setSelection(null)}>
+              <Icon name="close" size={16} />
+              {tr.close}
+            </button>
           </div>
         )}
       </div>
