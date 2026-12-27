@@ -62,6 +62,9 @@ export const tr = {
   reopen: 'Yeniden aç',
   subtaskCount: (done: number, all: number) => `${done}/${all} alt görev`,
 
+  offline: (day: string, time: string, from: string, to: string) =>
+    `Çevrimdışı. ${day} ${time} tarihli kopya gösteriliyor (${from} – ${to}). Değişiklik yapılamaz.`,
+
   search: 'Ara',
   searchPlaceholder: 'Başlık, not veya alt görev',
   searchHint: 'Yazmaya başla. Yukarı ve aşağı okla gez, Enter ile o güne git.',

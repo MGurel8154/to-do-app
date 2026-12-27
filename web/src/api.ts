@@ -77,7 +77,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!response.ok) {
     const data = await response.json().catch(() => null)
-    throw new ApiError(data?.error ?? 'internal')
+    // 502-504: ters vekil ayakta ama uygulama kapalı (ör. güncelleniyor).
+    throw new ApiError(data?.error ?? (response.status >= 502 && response.status <= 504 ? 'offline' : 'internal'))
   }
   return response.status === 204 ? (undefined as T) : response.json()
 }

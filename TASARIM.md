@@ -54,7 +54,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.
 - Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. Claude Code erişim anahtarıyla bağlanır; claude.ai ve telefon uygulaması için gereken OAuth girişi henüz yoktur.
 - Erişim anahtarı yalnızca takvimi okuyup değiştirebilir; hesap, parola, davet ve bildirim ayarları tarayıcı oturumu ister. Parola değişince anahtarlar iptal olur.
-- Çevrimdışı: önce salt okunur. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
+- Çevrimdışı: şimdilik salt okunur. Cihaz son 14 ve sonraki 48 günün kopyasını tutar, çıkış yapınca siler. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
 - Yedek: her gece sunucuda alınır, en yeni 30 yedek saklanır. Bilgisayara gönderilmez; sunucu kaybolursa yedekler de kaybolur.
 
 ## Aşamalar

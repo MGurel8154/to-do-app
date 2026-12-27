@@ -7,6 +7,9 @@ const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'No
 // iPad kendini Mac olarak tanıtır; dokunmatik ekranından anlaşılır.
 const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
 
+/** Çevrimdışı açılış bildirimlerden bağımsızdır; service worker her durumda kurulur. */
+export const installWorker = () => navigator.serviceWorker?.register('/sw.js').catch(console.error)
+
 async function worker(): Promise<ServiceWorkerRegistration> {
   await navigator.serviceWorker.register('/sw.js')
   return navigator.serviceWorker.ready

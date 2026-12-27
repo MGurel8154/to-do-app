@@ -10,7 +10,8 @@ import { Login } from './Login.tsx'
 import { addMonths, monthGrid } from './month.ts'
 import { Month } from './Month.tsx'
 import { NotificationDialog } from './Notifications.tsx'
-import { resumePush } from './push.ts'
+import { clearSnapshot, loadSnapshot } from './offline.ts'
+import { installWorker, resumePush } from './push.ts'
 import { SearchDialog } from './Search.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { useStored } from './stored.ts'
@@ -25,21 +26,29 @@ type Clipboard = { fields: Patch; minute: number }
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [error, setError] = useState('')
-  const signOut = useCallback(() => setUser(null), [])
+  const signOut = useCallback(() => {
+    clearSnapshot().catch(console.error)
+    setUser(null)
+  }, [])
 
   useEffect(() => {
-    api.me().then(setUser, (e: unknown) => {
+    void installWorker()
+    api.me().then(setUser, async (e: unknown) => {
       const code = e instanceof ApiError ? e.code : 'internal'
-      if (code === 'login_required') setUser(null)
+      if (code === 'login_required') return signOut()
+      const saved = code === 'offline' ? await loadSnapshot().catch(() => null) : null
+      if (saved) setUser(saved.user)
       else setError(errorText(code))
     })
-  }, [])
+  }, [signOut])
 
   if (error) return <p className="fatal">{error}</p>
   if (user === undefined) return null
   if (user === null) return <Login onSignedIn={setUser} />
   return <Main user={user} onSignedOut={signOut} />
 }
+
+const shortDate = (local: string) => formatDay(toDay(local), tr.locale, { day: 'numeric', month: 'short' })
 
 type Question = { deleting: boolean; allowThis: boolean; resolve: (scope: Scope | null) => void }
 
@@ -88,8 +97,8 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const month = monthGrid(anchor)
   const firstDay = mode === 'month' ? month.first : mode === 'week' ? monday(anchor) : anchor
   const dayCount = mode === 'month' ? month.weeks * 7 : mode === 'week' ? 7 : 1
-  const planner = usePlanner(fromDay(firstDay), fromDay(firstDay + dayCount), onSignedOut)
-  const { view, run, undo, redo, history, preview, target, refresh, toast, setToast } = planner
+  const planner = usePlanner(user, fromDay(firstDay), fromDay(firstDay + dayCount), onSignedOut)
+  const { view, offline, run, undo, redo, history, preview, target, refresh, toast, setToast } = planner
 
   useEffect(() => {
     const timer = setInterval(() => setNow(toMinutes(nowLocal())), 30_000)
@@ -405,6 +414,12 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             </button>
           </div>
         </details>
+        {offline && (
+          <p className="offline" role="alert">
+            <Icon name="offline" size={16} />
+            {tr.offline(shortDate(offline.savedAt), clock(toMinutes(offline.savedAt)), shortDate(offline.from), shortDate(fromDay(toDay(offline.to) - 1)))}
+          </p>
+        )}
       </nav>
 
       <Sidebar categories={view.categories} entries={view.entries} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} />

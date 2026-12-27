@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, entryKey, type Entry, type Result, type Scope, type View } from './api.ts'
+import { api, ApiError, entryKey, type Entry, type Result, type Scope, type User, type View } from './api.ts'
+import { currentSession, loadSnapshot, saveSnapshot, snapshotRange, type Snapshot } from './offline.ts'
+import { nowLocal } from './time.ts'
 import { errorText, tr } from './tr.ts'
 
 export type Toast = { text: string; error?: boolean; undoable?: boolean }
 
 const POLL_MS = 60_000
+const SNAPSHOT_MS = 5 * 60_000
 
 /**
  * Görünen aralığın verisini tutar. Değişiklikler sıraya girer: hızlı art arda sürüklemede
  * her istek bir öncekinin ürettiği sürümü kullanır.
  */
-export function usePlanner(from: string, to: string, onSignedOut: () => void) {
+export function usePlanner(user: User, from: string, to: string, onSignedOut: () => void) {
   const [view, setView] = useState<View>({ entries: [], today: [], categories: [], lastCategoryId: '', lastReminders: [] })
   const [toast, setToast] = useState<Toast | null>(null)
+  const [offline, setOffline] = useState<Snapshot | null>(null)
+  const snapshotDue = useRef(0) // çevrimdışı kopyanın yenileneceği an; değişiklik olunca hemen
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const pending = useRef(0)
   const request = useRef(0)
@@ -39,11 +44,28 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
       const next = await api.view(range.current.from, range.current.to)
       next.categories.sort((a, b) => a.name.localeCompare(b.name, tr.locale))
       // Bu arada yeni istek veya değişiklik başladıysa eski yanıt ekrandakini ezmesin.
-      if (id === request.current && pending.current === 0) setView(next)
+      if (id !== request.current || pending.current > 0) return
+      setView(next)
+      setOffline(null)
     } catch (error) {
-      if (id === request.current) fail(error)
+      if (id !== request.current) return
+      const saved = error instanceof ApiError && error.code === 'offline' ? await loadSnapshot().catch(() => null) : null
+      if (id !== request.current) return
+      if (!saved) return fail(error)
+      setView(saved.view)
+      setOffline(saved)
+      return
     }
-  }, [fail])
+    if (Date.now() < snapshotDue.current) return
+    snapshotDue.current = Date.now() + SNAPSHOT_MS
+    const session = currentSession()
+    const wide = snapshotRange()
+    try {
+      await saveSnapshot({ user, view: await api.view(wide.from, wide.to), ...wide, savedAt: nowLocal() }, session)
+    } catch (error) {
+      console.error(error) // kopya alınamaması kullanımı engellemez
+    }
+  }, [fail, user])
 
   useEffect(() => {
     void refresh()
@@ -54,10 +76,12 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
     const timer = setInterval(onVisible, POLL_MS)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
+    window.addEventListener('online', onVisible)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
+      window.removeEventListener('online', onVisible)
     }
   }, [refresh])
 
@@ -74,6 +98,7 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
       const step = queue.current.then(async () => {
         try {
           const result = await action()
+          snapshotDue.current = 0
           if (result) {
             Object.assign(versions.current, result.versions)
             if (result.undoId) {
@@ -135,7 +160,7 @@ export function usePlanner(from: string, to: string, onSignedOut: () => void) {
     version: Math.max(entry.version, versions.current[entry.id] ?? 0),
   })
 
-  return { view, toast, setToast, refresh, run, undo, redo, history, preview, target }
+  return { view, offline, toast, setToast, refresh, run, undo, redo, history, preview, target }
 }
 
 export type Planner = ReturnType<typeof usePlanner>

@@ -93,6 +93,9 @@ h1, h2, h3 { text-wrap: balance; }
 .segmented :focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 .search-button { border-color: transparent; background: var(--subtle); color: var(--muted); padding: 6px 10px; }
 kbd { font: inherit; font-size: 12px; }
+.toolbar:has(.offline) { flex-wrap: wrap; }
+.offline { order: 1; flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px; border-radius: 8px; background: var(--subtle); font-size: 13px; }
+.offline .icon { flex: none; }
 .menu { position: relative; }
 .menu summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 8px 4px 4px; border-radius: 999px; background: var(--subtle); font-weight: 600; transition: background-color var(--fast); }
 .menu summary:hover { background: var(--line); }
