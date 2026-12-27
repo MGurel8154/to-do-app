@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"takvim/internal/ics"
+	"takvim/internal/notify"
 	"takvim/internal/planner"
 	"takvim/internal/store"
 )
@@ -26,6 +27,7 @@ const (
 
 type Server struct {
 	store     *store.Store
+	notifier  *notify.Notifier
 	limiter   limiter
 	hashing   chan struct{} // aynı anda en çok iki parola özeti: bellek sınırı
 	dummyHash string
@@ -93,13 +95,13 @@ func decode(r *http.Request, target any) error {
 }
 
 // New web dosyalarını ve API'yi tek adresten sunan işleyiciyi kurar.
-func New(st *store.Store, web fs.FS) http.Handler {
-	return newServer(st, time.Now).routes(web)
+func New(st *store.Store, notifier *notify.Notifier, web fs.FS) http.Handler {
+	return newServer(st, notifier, time.Now).routes(web)
 }
 
-func newServer(st *store.Store, now func() time.Time) *Server {
+func newServer(st *store.Store, notifier *notify.Notifier, now func() time.Time) *Server {
 	return &Server{
-		store: st, now: now, dummyHash: HashPassword("kullanılmayan parola"),
+		store: st, notifier: notifier, now: now, dummyHash: HashPassword("kullanılmayan parola"),
 		limiter: limiter{failures: map[string][]time.Time{}}, hashing: make(chan struct{}, 2),
 	}
 }
@@ -112,6 +114,7 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"GET /api/me":                         func(w http.ResponseWriter, _ *http.Request, u store.User) error { return respond(w, me(u)) },
 		"GET /api/view":                       s.view,
 		"POST /api/items":                     s.createItem,
+		"GET /api/items/{id}":                 s.item,
 		"PATCH /api/items/{id}":               s.editItem,
 		"DELETE /api/items/{id}":              s.deleteItem,
 		"POST /api/items/{id}/done":           s.setDone,
@@ -125,6 +128,10 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"PUT /api/categories/{id}":            s.updateCategory,
 		"DELETE /api/categories/{id}":         s.deleteCategory,
 		"POST /api/import":                    s.importICS,
+		"GET /api/push":                       s.pushKey,
+		"POST /api/push":                      s.subscribe,
+		"DELETE /api/push":                    s.unsubscribe,
+		"POST /api/push/test":                 s.testPush,
 	} {
 		mux.Handle(pattern, s.auth(h))
 	}
@@ -136,6 +143,7 @@ func (s *Server) routes(web fs.FS) http.Handler {
 }
 
 func staticFiles(web fs.FS) http.Handler {
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Vite, assets altındaki adlara içerik özeti koyar; gerisi her açılışta doğrulanır.
@@ -208,6 +216,19 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u store.User
 		store.Result
 		ID string `json:"id"`
 	}{result, it.ID})
+}
+
+// item bildirimden açılan öğeyi verir.
+func (s *Server) item(w http.ResponseWriter, r *http.Request, u store.User) error {
+	it, err := s.store.Item(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	entry, ok := it.EntryOn(r.FormValue("occurrence"), s.now())
+	if !ok {
+		return store.ErrNotFound
+	}
+	return respond(w, entry)
 }
 
 // target serideki günü, kapsamı ve istemcinin gördüğü sürümü taşır.

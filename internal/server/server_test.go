@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"takvim/internal/notify"
 	"takvim/internal/planner"
 	"takvim/internal/store"
 )
@@ -40,7 +41,11 @@ func setup(t *testing.T) (http.Handler, *store.Store) {
 		}
 	}
 	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
-	return newServer(st, func() time.Time { return now }).routes(fstest.MapFS{"index.html": {Data: []byte("ok")}}), st
+	notifier, err := notify.New(context.Background(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newServer(st, notifier, func() time.Time { return now }).routes(fstest.MapFS{"index.html": {Data: []byte("ok")}}), st
 }
 
 func (c *client) do(method, path, body string, out any) int {

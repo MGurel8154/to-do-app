@@ -23,6 +23,7 @@ Veriler `~/.local/share/takvim/takvim.db` dosyasında durur. Yeni sürüm verita
 - `internal/planner`: tekrar, düzenleme kapsamı, gecikme kuralları
 - `internal/store`: SQLite ve geri alma geçmişi
 - `internal/server`: giriş ve HTTP API
+- `internal/notify`: zamanı gelen hatırlatmaları telefona ve tarayıcıya gönderme (Web Push)
 - `internal/ics`: `.ics` okuma
 - `web`: React arayüzü
 - `ogren`: uygulamadan bağımsız Go görevleri

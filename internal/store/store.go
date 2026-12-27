@@ -25,6 +25,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	func(_ *Store, tx *sql.Tx) error { _, err := tx.Exec(schema); return err },
 	fixedZone,
 	func(_ *Store, tx *sql.Tx) error { return addPosition(tx) },
+	addPush,
 }
 
 var (

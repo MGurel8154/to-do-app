@@ -8,6 +8,8 @@ import { Icon } from './Icon.tsx'
 import { Login } from './Login.tsx'
 import { addMonths, monthGrid } from './month.ts'
 import { Month } from './Month.tsx'
+import { NotificationDialog } from './Notifications.tsx'
+import { resumePush } from './push.ts'
 import { SearchDialog } from './Search.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { useStored } from './stored.ts'
@@ -76,7 +78,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
-  const [dialog, setDialog] = useState<'categories' | 'import' | 'search' | 'trash' | null>(null)
+  const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'search' | 'trash' | null>(null)
   const [hidden, setHidden] = useStored<string[]>('hidden', [])
   const [sidebar, setSidebar] = useStored('sidebar', true)
   const [reveal, setReveal] = useState<Entry | null>(null)
@@ -150,8 +152,9 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   /** Aramada seçileni takvimde gösterir; takvimde yeri yoksa düzenleme penceresini açar. */
   function show(entry: Entry) {
     setDialog(null)
-    const id = categoryOf(entry.categoryId)
-    if (hidden.includes(id)) setHidden(hidden.filter((h) => h !== id))
+    // Bildirimden açılışta kategoriler henüz gelmemiş olabilir; öğenin kendi kategorisi de gösterilir.
+    const ids = [categoryOf(entry.categoryId), entry.categoryId]
+    if (hidden.some((h) => ids.includes(h))) setHidden(hidden.filter((h) => !ids.includes(h)))
     const at = entry.start || entry.deadline
     if (!at) return setEditing(entry)
     setTab('calendar')
@@ -168,6 +171,23 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
     element.scrollIntoView({ block: 'center', inline: 'nearest' })
     setReveal(null)
   })
+
+  /** Bildirime dokununca: uygulama kapalıysa öğe adreste, açıksa service worker'ın mesajında gelir. */
+  const openItem = useRef<(item: { id: string; occurrence: string }) => void>(() => {})
+  openItem.current = ({ id, occurrence }) =>
+    void api.item(id, occurrence).then(show, (e: unknown) => setToast({ text: errorText(e instanceof ApiError ? e.code : 'internal'), error: true }))
+  useEffect(() => {
+    const query = new URLSearchParams(location.search)
+    const id = query.get('item')
+    if (id) {
+      window.history.replaceState(null, '', '/')
+      openItem.current({ id, occurrence: query.get('occurrence') ?? '' })
+    }
+    resumePush().catch(console.error)
+    const listener = (e: MessageEvent) => e.data?.open && openItem.current(e.data.open)
+    navigator.serviceWorker?.addEventListener('message', listener)
+    return () => navigator.serviceWorker?.removeEventListener('message', listener)
+  }, [])
 
   /** Saatsiz listede öğeyi after'ın altına (null ise en üste) taşır. */
   function sort(entry: Entry, after: Entry | null, before: Entry | null) {
@@ -360,6 +380,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
               <Icon name="tag" size={16} />
               {tr.categories}
             </button>
+            <button type="button" onClick={() => setDialog('notifications')}>
+              <Icon name="bell" size={16} />
+              {tr.push.title}
+            </button>
             <button type="button" onClick={() => setDialog('import')}>
               <Icon name="upload" size={16} />
               {tr.importFile}
@@ -494,6 +518,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         />
       )}
       {dialog === 'categories' && <CategoryDialog categories={view.categories} planner={planner} onClose={() => setDialog(null)} />}
+      {dialog === 'notifications' && <NotificationDialog onClose={() => setDialog(null)} />}
       {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
       {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}

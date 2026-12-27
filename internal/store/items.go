@@ -152,6 +152,18 @@ func (s *Store) All(ctx context.Context, userID string) ([]planner.Item, error) 
 	return s.query(ctx, s.db, "user_id = ? AND deleted_at = 0", userID)
 }
 
+// Item silinmemiş tek öğeyi verir.
+func (s *Store) Item(ctx context.Context, userID, id string) (planner.Item, error) {
+	items, err := s.query(ctx, s.db, "user_id = ? AND id = ? AND deleted_at = 0", userID, id)
+	if err != nil {
+		return planner.Item{}, err
+	}
+	if len(items) == 0 {
+		return planner.Item{}, ErrNotFound
+	}
+	return items[0], nil
+}
+
 const maxTrash = 200
 
 // Trash silinmiş öğeleri en son silinenden başlayarak verir.

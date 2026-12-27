@@ -37,7 +37,9 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 
 ## Bildirimler
 - Varsayılan: planlanan saatten 1 saat önce, deadline'dan 2 ve 1 gün önce. Her öğede değiştirilebilir.
-- Deadline saatliyse uyarı aynı saatte, saatsizse 09:00'da gelir.
+- Deadline saatliyse uyarı aynı saatte, saatsizse 09:00'da gelir. Tüm gün öğelerinde de süre 09:00'dan geriye sayılır.
+- Bildirim her cihazda ayrı açılır (hesap menüsü). Çıkış yapılınca veya parola değişince o cihaza bildirim gitmez.
+- Sunucu kapalı kaldıysa açılınca en çok son 6 saatin hatırlatmaları gönderilir.
 - Takvimde yeri olmayan göreve de belirli bir an için hatırlatma konabilir.
 - Görev tamamlanınca kalan bildirimleri iptal olur.
 

@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/term"
 
+	"takvim/internal/notify"
 	"takvim/internal/server"
 	"takvim/internal/store"
 	"takvim/web"
@@ -151,6 +152,11 @@ func serve(st *store.Store, listener net.Listener) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	notifier, err := notify.New(ctx, st)
+	if err != nil {
+		return err
+	}
+	go notifier.Run(ctx)
 	go func() {
 		for {
 			if err := st.Cleanup(ctx, time.Now()); err != nil && ctx.Err() == nil {
@@ -165,7 +171,7 @@ func serve(st *store.Store, listener net.Listener) error {
 	}()
 
 	srv := &http.Server{
-		Handler:           server.New(st, web.Files()),
+		Handler:           server.New(st, notifier, web.Files()),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
 	}
 	failed := make(chan error, 1)
