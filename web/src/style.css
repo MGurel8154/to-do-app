@@ -498,7 +498,11 @@ dialog footer .danger { margin-right: auto; }
   .tasks { padding: 4px 12px 0; }
   .tab-calendar .tasks, .tab-tasks .calendar-pane { display: none; }
   .tabs { grid-area: tabs; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-  .tabs button { flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px; background: none; color: var(--muted); font-size: 12px; }
+  .tabs button {
+    flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px; background: none; color: var(--muted); font-size: 12px;
+    /* Gecikme, solan düğmelerle üst üste binmeyi önler. */
+    transition: color var(--fast), opacity var(--slow) var(--ease) 90ms, translate var(--slow) var(--ease) 90ms, visibility var(--slow) 90ms;
+  }
   .tabs button[aria-pressed='true'] { color: var(--accent); }
   .month { --row: 18px; --head: 30px; }
   .month header { font-size: 12px; }
@@ -514,8 +518,13 @@ dialog footer .danger { margin-right: auto; }
   .cell > .more span { display: none; }
   .more-panel .pill { height: 38px; }
   /* Takvimin üstünü kapatmaz: seçim sürerken alttaki sekmelerin yerine geçer. */
-  .tab-calendar:has(.actions) .tabs { visibility: hidden; }
-  .actions { position: fixed; bottom: 0; width: auto; max-width: none; margin: 0; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 0; background: var(--surface); box-shadow: none; animation: none; }
+  .tab-calendar:has(.actions) .tabs button { visibility: hidden; opacity: 0; translate: 0 14px; transition-duration: var(--fast); transition-delay: 0s; }
+  .actions { position: fixed; bottom: 0; width: auto; max-width: none; margin: 0; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-width: 1px 0 0; border-color: transparent; border-radius: 0; background: none; box-shadow: none; animation: none; }
+  .actions:not(.leaving) > * { animation: rise var(--slow) var(--ease) backwards; animation-delay: calc(var(--nth, 0) * 30ms); }
+  .actions > :nth-child(2) { --nth: 1; }
+  .actions > :nth-child(3) { --nth: 2; }
+  .actions > :nth-child(4) { --nth: 3; }
+  .actions > :nth-child(5) { --nth: 4; }
   .actions span { flex: 1; text-align: center; }
   .actions button, .actions .close { display: inline-flex; flex: 1 1 0; flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px 2px; font-size: 12px; }
   .actions .icon { width: 20px; height: 20px; }

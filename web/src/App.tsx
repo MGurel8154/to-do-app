@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AccountDialog, InviteDialog } from './account.tsx'
+import { Actions } from './Actions.tsx'
 import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
@@ -459,7 +460,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
           />
         )}
         {selected && (
-          <div className="actions" role="toolbar" aria-label={selected.title}>
+          <Actions label={selected.title}>
             <button type="button" onClick={() => setEditing(selected)}>
               <Icon name="pencil" size={16} />
               {tr.edit}
@@ -482,10 +483,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
               <Icon name="close" size={16} />
               {tr.close}
             </button>
-          </div>
+          </Actions>
         )}
         {slot !== null && (
-          <div className="actions" role="toolbar" aria-label={clock(slot)}>
+          <Actions label={clock(slot)}>
             <span>
               {tr.days[weekday(toDay(fromMinutes(slot)))]} {clock(slot)}
             </span>
@@ -503,7 +504,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
               <Icon name="close" size={16} />
               {tr.close}
             </button>
-          </div>
+          </Actions>
         )}
       </div>
 
