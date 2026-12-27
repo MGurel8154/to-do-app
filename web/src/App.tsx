@@ -461,54 +461,54 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             onToggle={toggle}
           />
         )}
-        {selected && (
-          <Actions label={selected.title}>
-            <button type="button" onClick={() => setEditing(selected)}>
-              <Icon name="pencil" size={16} />
-              {tr.edit}
-            </button>
-            <button type="button" onClick={() => copy(selected)}>
-              <Icon name="copy" size={16} />
-              {tr.copy}
-            </button>
-            {selected.kind === 'task' && (
-              <button type="button" onClick={() => toggle(selected)}>
-              <Icon name="check" size={16} />
-                {selected.done ? tr.reopen : tr.complete}
-              </button>
-            )}
-            <button type="button" className="danger" onClick={() => void remove(selected)}>
-              <Icon name="trash" size={16} />
-              {tr.remove}
-            </button>
-            <button type="button" className="close" onClick={() => setSelection(null)}>
-              <Icon name="close" size={16} />
-              {tr.close}
-            </button>
-          </Actions>
-        )}
-        {slot !== null && (
-          <Actions label={clock(slot)}>
-            <span>
-              {tr.days[weekday(toDay(fromMinutes(slot)))]} {clock(slot)}
-            </span>
-            <button type="button" onClick={() => openNew(slot)}>
-              <Icon name="plus" size={16} />
-              {tr.add}
-            </button>
-            {clipboard && (
-              <button type="button" onClick={() => paste(slot)}>
-              <Icon name="paste" size={16} />
-                {tr.paste}
-              </button>
-            )}
-            <button type="button" className="close" onClick={() => setSelection(null)}>
-              <Icon name="close" size={16} />
-              {tr.close}
-            </button>
-          </Actions>
-        )}
       </div>
+      {selected && (
+        <Actions label={selected.title}>
+          <button type="button" onClick={() => setEditing(selected)}>
+            <Icon name="pencil" size={16} />
+            {tr.edit}
+          </button>
+          <button type="button" onClick={() => copy(selected)}>
+            <Icon name="copy" size={16} />
+            {tr.copy}
+          </button>
+          {selected.kind === 'task' && (
+            <button type="button" onClick={() => toggle(selected)}>
+            <Icon name="check" size={16} />
+              {selected.done ? tr.reopen : tr.complete}
+            </button>
+          )}
+          <button type="button" className="danger" onClick={() => void remove(selected)}>
+            <Icon name="trash" size={16} />
+            {tr.remove}
+          </button>
+          <button type="button" className="close" onClick={() => setSelection(null)}>
+            <Icon name="close" size={16} />
+            {tr.close}
+          </button>
+        </Actions>
+      )}
+      {slot !== null && (
+        <Actions label={clock(slot)}>
+          <span>
+            {tr.days[weekday(toDay(fromMinutes(slot)))]} {clock(slot)}
+          </span>
+          <button type="button" onClick={() => openNew(slot)}>
+            <Icon name="plus" size={16} />
+            {tr.add}
+          </button>
+          {clipboard && (
+            <button type="button" onClick={() => paste(slot)}>
+            <Icon name="paste" size={16} />
+              {tr.paste}
+            </button>
+          )}
+          <button type="button" className="close" onClick={() => setSelection(null)}>
+            <Icon name="close" size={16} />
+            {tr.close}
+          </button>
+        </Actions>
+      )}
 
       <TaskList
         entries={entries}

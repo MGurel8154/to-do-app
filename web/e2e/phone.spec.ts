@@ -117,3 +117,48 @@ test('seçilen öğenin düğmeleri takvimi kapatmaz, sekmelerin yerine gelir', 
   await expect(bar).toHaveCount(0)
   await expect(calendarTab).toBeVisible()
 })
+
+test('sekmeler yan yana kayar, kutucuklar yeniden belirmez', async ({ page }) => {
+  await add(page, { title: 'Toplantı', start: `${month}-10T11:00`, duration: 60 })
+  await reload(page)
+  await showView(page, 'Ay')
+  await page.waitForTimeout(500)
+  const tabs = page.locator('.tabs')
+  const left = (selector: string) => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().left))
+  expect([await left('.calendar-pane'), await left('.tasks')]).toEqual([0, 390])
+  await page.evaluate(() => document.addEventListener('animationstart', (e) => (document.body.dataset.replayed = e.animationName)))
+  await tabs.getByRole('button', { name: 'Görevler' }).tap()
+  await expect.poll(() => left('.tasks')).toBe(0)
+  await expect(page.locator('.month')).toBeHidden()
+  await tabs.getByRole('button', { name: 'Takvim' }).tap()
+  await expect.poll(() => left('.calendar-pane')).toBe(0)
+  await expect(page.locator('.tasks')).toBeHidden()
+  expect(await page.evaluate(() => document.body.dataset.replayed)).toBeUndefined()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('yazı kutuları iPhone’un sayfayı yakınlaştırdığı boydan küçük değildir', async ({ page }) => {
+  const small = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('input, select, textarea')]
+        .filter((el) => !['checkbox', 'radio'].includes((el as HTMLInputElement).type) && parseFloat(getComputedStyle(el).fontSize) < 16)
+        .map((el) => el.outerHTML.slice(0, 120)),
+    )
+  await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
+  await page.locator('.quick-add').getByText('Etkinlik').tap()
+  expect(await small()).toEqual([])
+  await add(page, { title: 'Ödev', subtasks: [{ id: '', title: 'Bölüm 1', done: false }] })
+  await page.reload()
+  await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
+  await page.locator('.task-title').tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(await small()).toEqual([])
+  await page.keyboard.press('Escape')
+  for (const name of ['Kategoriler', 'Hesap ayarları']) {
+    await page.locator('.menu summary').tap()
+    await page.getByRole('button', { name, exact: true }).tap()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await small()).toEqual([])
+    await page.keyboard.press('Escape')
+  }
+})

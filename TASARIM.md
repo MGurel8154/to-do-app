@@ -34,6 +34,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Çakışan kutucuklar yan yana durur.
 - Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri, Ctrl+Shift+Z ileri alır.
 - Telefonda basılı tutunca taşıma başlar (ay, hafta ve gün), dokununca tutamaçlar çıkar. Seçilen öğenin düğmeleri takvimi kapatmaz; seçim sürerken alttaki Takvim/Görevler sekmelerinin yerine geçer, Kapat ile sekmeler döner.
+- Telefonda Takvim ve Görevler yan yana iki sayfadır; sekmeye basınca biri kayıp yerini diğerine bırakır. Yazı kutuları en az 16 pikseldir, yoksa iPhone sayfayı yakınlaştırır.
 - Saatsiz deadline tüm gün şeridinde, saatli deadline o saatte ince çizgi olarak görünür. Görev bu işaretten tamamlanabilir. Gecikenler kırmızıdır.
 - Türkçe arayüz, pazartesi başlangıç, 24 saat biçimi, sisteme uyan açık/koyu tema. Metinler ayrı dosyadadır.
 
