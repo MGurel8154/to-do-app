@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AccountDialog, InviteDialog } from './account.tsx'
 import { Actions } from './Actions.tsx'
+import { AddForm } from './AddForm.tsx'
 import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
@@ -82,7 +83,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [now, setNow] = useState(() => toMinutes(nowLocal()))
   const [mode, setMode] = useState<Mode>('month')
   const [anchor, setAnchor] = useState(() => Math.floor(now / DAY))
-  const [tab, setTab] = useState<'calendar' | 'tasks'>('calendar')
+  const [tab, setTab] = useState<'calendar' | 'add' | 'tasks'>('calendar')
   const [selection, setSelection] = useState<Selection>(null)
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
@@ -90,6 +91,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'invites' | 'account' | 'search' | 'trash' | null>(null)
   const [hidden, setHidden] = useStored<string[]>('hidden', [])
   const [sidebar, setSidebar] = useStored('sidebar', true)
+  const [allOpen, setAllOpen] = useStored('section.all', false)
   const [reveal, setReveal] = useState<Entry | null>(null)
   const calendar = useRef<CalendarHandle>(null)
   const pane = useRef<HTMLDivElement>(null)
@@ -100,7 +102,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const month = monthGrid(anchor)
   const firstDay = mode === 'month' ? month.first : mode === 'week' ? monday(anchor) : anchor
   const dayCount = mode === 'month' ? month.weeks * 7 : mode === 'week' ? 7 : 1
-  const planner = usePlanner(user, fromDay(firstDay), fromDay(firstDay + dayCount), onSignedOut)
+  const planner = usePlanner(user, fromDay(firstDay), fromDay(firstDay + dayCount), allOpen, onSignedOut)
   const { view, offline, run, undo, redo, history, preview, target, refresh, toast, setToast } = planner
 
   useEffect(() => {
@@ -510,24 +512,31 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         </Actions>
       )}
 
-      <TaskList
-        entries={entries}
-        today={view.today.filter(visible)}
-        now={now}
-        onSort={sort}
-        categories={view.categories}
-        lastCategoryId={lastCategoryId}
-        onAdd={(fields) => create(fields, tr.done.created)}
-        onOpen={setEditing}
-        onToggle={toggle}
-        onToggleSubtask={toggleSubtask}
-        onDrag={(event, entry) => calendar.current?.schedule(event, entry)}
-      />
+      <div className="side">
+        <section className="add" aria-label={tr.add}>
+          <AddForm categories={view.categories} lastCategoryId={lastCategoryId} onAdd={(fields) => create(fields, tr.done.created)} />
+        </section>
+        <TaskList
+          entries={entries}
+          today={view.today.filter(visible)}
+          tomorrow={view.tomorrow.filter(visible)}
+          all={view.all && view.all.filter(visible)}
+          allOpen={allOpen}
+          onAllOpen={setAllOpen}
+          now={now}
+          onSort={sort}
+          categories={view.categories}
+          onOpen={setEditing}
+          onToggle={toggle}
+          onToggleSubtask={toggleSubtask}
+          onDrag={(event, entry) => calendar.current?.schedule(event, entry)}
+        />
+      </div>
 
       <div className="tabs">
-        {(['calendar', 'tasks'] as const).map((t) => (
+        {(['calendar', 'add', 'tasks'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
-            <Icon name={t === 'calendar' ? 'calendar' : 'list'} size={20} />
+            <Icon name={({ calendar: 'calendar', add: 'plus', tasks: 'list' } as const)[t]} size={20} />
             {tr[t]}
           </button>
         ))}

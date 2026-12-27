@@ -34,7 +34,8 @@ export type Entry = {
 export type Color = 'red' | 'amber' | 'green' | 'blue' | 'violet' | 'rose' | 'gray'
 export const colors: Color[] = ['red', 'amber', 'green', 'blue', 'violet', 'rose', 'gray']
 export type Category = { id: string; name: string; color: Color; version: number }
-export type View = { entries: Entry[]; today: Entry[]; categories: Category[]; lastCategoryId: string; lastReminders: Reminder[] }
+/** all yalnızca Tümü listesi açıkken gelir. */
+export type View = { entries: Entry[]; today: Entry[]; tomorrow: Entry[]; all: Entry[] | null; categories: Category[]; lastCategoryId: string; lastReminders: Reminder[] }
 export type Trashed = { id: string; title: string; start: string; allDay: boolean; repeats: boolean; deletedOn: string }
 export type User = { email: string; owner: boolean }
 export type AccessKey = { id: number; name: string; createdAt: string; usedAt: string }
@@ -106,7 +107,7 @@ export const api = {
   createInvite: () => call<{ code: string }>('POST', '/invites'),
   deleteInvite: (id: number) => call<void>('DELETE', `/invites/${id}`),
   logout: () => call<void>('POST', '/logout'),
-  view: (from: string, to: string) => call<View>('GET', `/view?from=${from}&to=${to}`),
+  view: (from: string, to: string, all: boolean) => call<View>('GET', `/view?from=${from}&to=${to}${all ? '&all=1' : ''}`),
   create: (fields: Patch) => call<Result & { id: string }>('POST', '/items', fields),
   edit: (id: string, target: Target, changes: Patch) => call<Result>('PATCH', `/items/${id}`, { ...target, changes }),
   remove: (id: string, target: Target) => call<Result>('DELETE', `/items/${id}`, target),

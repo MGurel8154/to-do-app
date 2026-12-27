@@ -227,14 +227,23 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) erro
 	if err != nil {
 		return err
 	}
-	// Sağdaki "Bugün" listesi, takvimde hangi dönem açık olursa olsun doludur.
-	dayStart, dayEnd := planner.Day(now)
-	todays, err := s.store.Visible(r.Context(), u.ID, dayStart, dayEnd, now)
+	// Bugün ve Yarın listeleri, takvimde hangi dönem açık olursa olsun doludur.
+	today, tomorrow := planner.Day(now)
+	near, err := s.store.Visible(r.Context(), u.ID, today, tomorrow.AddDate(0, 0, 1), now)
 	if err != nil {
 		return err
 	}
+	// Tümü listesi yalnızca açıkken istenir; her yenilemede bütün takvim taşınmaz.
+	var all []planner.Entry
+	if r.FormValue("all") == "1" {
+		everything, err := s.store.All(r.Context(), u.ID)
+		if err != nil {
+			return err
+		}
+		all = planner.Upcoming(everything, now)
+	}
 	return respond(w, map[string]any{
-		"today":   planner.Today(todays, now),
+		"today": planner.Planned(near, today, now), "tomorrow": planner.Planned(near, tomorrow, now), "all": all,
 		"entries": planner.Entries(items, from, to, now), "categories": categories, "lastCategoryId": last, "lastReminders": reminders,
 	})
 }

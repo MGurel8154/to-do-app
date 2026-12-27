@@ -1,22 +1,23 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { entryKey, type Category, type Entry, type Kind, type Patch } from './api.ts'
+import { entryKey, type Category, type Entry } from './api.ts'
 import { Check, ripple } from './Check.tsx'
 import { Glide } from './Glide.tsx'
 import { Icon } from './Icon.tsx'
 import { useStored } from './stored.ts'
-import { clock, DAY, formatDay, nowLocal, toDay, toMinutes } from './time.ts'
+import { clock, DAY, formatDay, toDay, toMinutes } from './time.ts'
 import { tr } from './tr.ts'
-import { addTime, durationUntil } from './when.ts'
-import { DateInput, TimeInput } from './WhenInput.tsx'
 
 type Props = {
   entries: Entry[]
-  /** Bugüne düşen öğeler; takvimde açık olan dönemden bağımsızdır. */
+  /** Bugüne ve yarına düşen öğeler; takvimde açık olan dönemden bağımsızdır. */
   today: Entry[]
+  tomorrow: Entry[]
+  /** Bitmemiş her şey. Liste kapalıyken istenmez, null olur. */
+  all: Entry[] | null
+  allOpen: boolean
+  onAllOpen: (open: boolean) => void
   now: number
   categories: Category[]
-  lastCategoryId: string
-  onAdd: (fields: Patch) => Promise<boolean>
   onOpen: (entry: Entry) => void
   onToggle: (entry: Entry) => void
   onToggleSubtask: (entry: Entry, id: string, done: boolean) => void
@@ -149,8 +150,14 @@ function useSorting(open: Entry[], onSort: Props['onSort']) {
 const byUrgency = (a: Entry, b: Entry) =>
   b.priority - a.priority || (a.deadline || a.start || '9999').localeCompare(b.deadline || b.start || '9999')
 
-function Section(props: { name: string; title: string; count: number; late?: boolean; closed?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useStored(`section.${props.name}`, !props.closed)
+type SectionProps = { name: string; title: string; count?: number; late?: boolean; children: ReactNode }
+
+function Section({ closed, ...props }: SectionProps & { closed?: boolean }) {
+  const [open, setOpen] = useStored(`section.${props.name}`, !closed)
+  return <Fold {...props} open={open} setOpen={setOpen} />
+}
+
+function Fold({ open, setOpen, ...props }: SectionProps & { open: boolean; setOpen: (open: boolean) => void }) {
   const id = useId()
   // Yalnızca açılıp kapanırken kırpılır; yoksa kayan görevlerin kenarı kesilir.
   const [folding, setFolding] = useState(false)
@@ -165,7 +172,7 @@ function Section(props: { name: string; title: string; count: number; late?: boo
         >
           <Icon name="down" size={16} />
           {props.title}
-          <span className="count">{props.count}</span>
+          {props.count !== undefined && <span className="count">{props.count}</span>}
         </button>
       </h2>
       <div id={id} className="fold">
@@ -176,36 +183,22 @@ function Section(props: { name: string; title: string; count: number; late?: boo
 }
 
 export function TaskList(props: Props) {
-  const [title, setTitle] = useState('')
-  const [kind, setKind] = useState<Kind>('task')
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
-  const [duration, setDuration] = useState(60)
-  const [allDay, setAllDay] = useState(false)
-  // Kullanıcı başka kategori seçmediyse son eklenen öğeninki geçerlidir.
-  const [chosen, setChosen] = useState<string | null>(null)
-  const category = props.categories.find((c) => c.id === (chosen ?? props.lastCategoryId))
   const tasks = props.entries.filter((e) => e.kind === 'task')
   const overdue = tasks.filter((e) => e.overdue).sort(byUrgency)
   const open = tasks.filter((e) => !e.start && !e.done && !e.overdue).sort((a, b) => a.position - b.position)
   // Gecikenler kendi listesinde durur; aynı görev iki kez görünmez.
-  const today = props.today.filter((e) => !e.overdue).sort((a, b) => a.start.localeCompare(b.start))
+  const planned = (list: Entry[]) => list.filter((e) => !e.overdue).sort((a, b) => a.start.localeCompare(b.start))
+  const today = planned(props.today)
+  const tomorrow = planned(props.tomorrow)
+  // Tarihsizler sonda, listedeki sıralarıyla.
+  const when = (e: Entry) => e.start || e.deadline || '9999'
+  const all = props.all?.toSorted((a, b) => when(a).localeCompare(when(b)) || a.position - b.position)
   const ends = (e: Entry) => toMinutes(e.start) + e.duration
   const next = today.find((e) => !e.done && !e.allDay && ends(e) > props.now)
   const { target, begin, justDragged } = useSorting(open, props.onSort)
   const done = tasks.filter((e) => !e.start && e.done)
 
-  /** Etkinliğin zamanı olmak zorundadır; bugün ve sıradaki tam saat önerilir. */
-  function chooseKind(next: Kind) {
-    setKind(next)
-    if (next === 'task' || date) return
-    const now = nowLocal()
-    setDate(now.slice(0, 10))
-    setTime(`${String(Math.min(23, Number(now.slice(11, 13)) + 1)).padStart(2, '0')}:00`)
-  }
-  const when: Patch = kind === 'task' ? {} : allDay ? { start: `${date}T00:00`, allDay, duration: DAY } : { start: `${date}T${time}`, duration }
-
-  const row = (entry: Entry, list?: 'today' | 'open'): ReactNode => {
+  const row = (entry: Entry, list?: 'today' | 'tomorrow' | 'open' | 'all'): ReactNode => {
     const own = props.categories.find((c) => c.id === entry.categoryId)
     const finished = entry.subtasks.filter((s) => s.done).length
     return (
@@ -217,13 +210,14 @@ export function TaskList(props: Props) {
           entry.done && 'done',
           entry === next && 'next',
           list === 'today' && entry.kind === 'event' && ends(entry) <= props.now && 'past',
-          target?.dragged === entry.id && 'dragged',
-          target?.id === entry.id && target.edge,
+          list === 'open' && target?.dragged === entry.id && 'dragged',
+          list === 'open' && target?.id === entry.id && target.edge,
         ]
           .filter(Boolean)
           .join(' ')}
         data-task={entry.id}
-        data-glide={entryKey(entry)}
+        // Aynı öğe Tümü'nde de görünür; iki satır birbirine karışmasın.
+        data-glide={list === 'all' ? `all ${entryKey(entry)}` : entryKey(entry)}
         title={list === 'open' ? tr.clickEditsDragSorts : tr.clickEdits}
         onClick={() => !justDragged.current && props.onOpen(entry)}
         onKeyDown={(e) => {
@@ -255,11 +249,11 @@ export function TaskList(props: Props) {
             )}
             {own && <span className="tag">{own.name}</span>}
             {entry === next && <span className="badge">{toMinutes(entry.start) <= props.now ? tr.current : tr.upNext}</span>}
-            {list === 'today'
-              ? toDay(entry.start) === Math.floor(props.now / DAY) || entry.duration >= DAY
+            {list === 'today' || list === 'tomorrow'
+              ? toDay(entry.start) === Math.floor(props.now / DAY) + (list === 'today' ? 0 : 1) || entry.duration >= DAY
                 ? <span>{entry.allDay ? tr.allDay : `${clock(toMinutes(entry.start))}–${clock(ends(entry))}`}</span>
                 : <span>{dateLabel(entry.start)}</span>
-              : entry.start && <span className="late">{dateLabel(entry.allDay ? entry.start.slice(0, 10) : entry.start)}</span>}
+              : entry.start && <span className={entry.overdue ? 'late' : ''}>{dateLabel(entry.allDay ? entry.start.slice(0, 10) : entry.start)}</span>}
             {entry.deadline && (
               <span className={entry.overdue ? 'late' : ''}>
                 {tr.deadline} {dateLabel(entry.deadline)}
@@ -296,75 +290,14 @@ export function TaskList(props: Props) {
 
   return (
     <aside className="tasks" aria-label={tr.tasks}>
-      <form
-        className="quick-add"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          const text = title.trim()
-          if (!text) return
-          setTitle('')
-          if (await props.onAdd({ title: text, kind, categoryId: category?.id ?? '', ...when })) setChosen(null)
-          else setTitle(text)
-        }}
-      >
-        <input value={title} maxLength={500} placeholder={tr.quickAdd[kind]} aria-label={tr.quickAdd[kind]} onChange={(e) => setTitle(e.target.value)} />
-        <div>
-          <div className="segmented" role="radiogroup" aria-label={tr.kind} style={{ ['--at' as string]: (['task', 'event'] as string[]).indexOf(kind), ['--count' as string]: 2 }}>
-            {(['task', 'event'] as const).map((k) => (
-              <label key={k}>
-                <input type="radio" name="new-kind" checked={kind === k} onChange={() => chooseKind(k)} />
-                <span>{tr[k]}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        {kind === 'event' && (
-          <div className="when">
-            <DateInput aria-label={tr.date} value={date} required onChange={setDate} />
-            <label className="inline">
-              <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
-              {tr.allDay}
-            </label>
-            {!allDay && (
-              <div className="span">
-                <TimeInput aria-label={tr.startTime} value={time} required onChange={setTime} />
-                <span>–</span>
-                <TimeInput
-                  aria-label={tr.endTime}
-                  value={time && addTime(time, duration)}
-                  required
-                  onChange={(end) => end && time && setDuration(durationUntil(time, end, 0))}
-                />
-                {time && addTime(time, duration) <= time && <span className="hint">{tr.nextDay}</span>}
-              </div>
-            )}
-          </div>
-        )}
-        <div>
-          <label className={`category-pick ${category?.color ?? 'gray'}`}>
-            <i className="dot" />
-            <select aria-label={tr.newTaskCategory} value={category?.id ?? ''} onChange={(e) => setChosen(e.target.value)}>
-              <option value="">{tr.noCategory}</option>
-              {props.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="primary" disabled={!title.trim()}>
-            <Icon name="plus" size={16} />
-            {tr.add}
-          </button>
-        </div>
-      </form>
       <div className="sections">
         <Glide
           select=".task, .section > h2"
           watch={props.entries}
+          scope={props.all === null}
           onLeave={(key, clone) => {
             // Tamamlanan görev, üstü çizilmiş olarak ayrılır.
-            if (![...props.entries, ...props.today].some((e) => entryKey(e) === key && e.done)) return 0
+            if (![...props.entries, ...props.today, ...props.tomorrow].some((e) => entryKey(e) === key && e.done)) return 0
             const check = clone.querySelector<HTMLElement>('.check')!
             check.getBoundingClientRect() // tarayıcı önce eski hali görsün ki çizgi ve tik geçişle gelsin
             clone.classList.add('done')
@@ -381,9 +314,15 @@ export function TaskList(props: Props) {
         <Section name="today" title={tr.todayList} count={today.filter((e) => !e.done && ends(e) > props.now).length}>
           {today.length > 0 ? <ul>{today.map((e) => row(e, 'today'))}</ul> : <p className="empty">{tr.nothingToday}</p>}
         </Section>
+        <Section name="tomorrow" title={tr.tomorrowList} count={tomorrow.filter((e) => !e.done).length}>
+          {tomorrow.length > 0 ? <ul>{tomorrow.map((e) => row(e, 'tomorrow'))}</ul> : <p className="empty">{tr.nothingTomorrow}</p>}
+        </Section>
         <Section name="unscheduled" title={tr.unscheduled} count={open.length}>
           {open.length > 0 ? <ul className="sortable">{open.map((e) => row(e, 'open'))}</ul> : <p className="empty">{tr.noTasks}</p>}
         </Section>
+        <Fold name="all" title={tr.allList} count={all?.length} open={props.allOpen} setOpen={props.onAllOpen}>
+          {all && (all.length > 0 ? <ul>{all.map((e) => row(e, 'all'))}</ul> : <p className="empty">{tr.nothingAtAll}</p>)}
+        </Fold>
         {done.length > 0 && (
           <Section name="completed" title={tr.completed} count={done.length} closed>
             <ul>{done.map((e) => row(e))}</ul>

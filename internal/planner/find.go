@@ -14,9 +14,40 @@ func Day(now time.Time) (from, to time.Time) {
 	return from, from.AddDate(0, 0, 1)
 }
 
-// Today bugüne düşen planlı öğeleri verir; başka güne planlanmış ama bugün teslim edilecekler de girer.
-func Today(items []Item, now time.Time) []Entry {
-	from, to := Day(now)
+// Upcoming bitmemiş her şeyi verir: açık görevler (geciken ve saatsizler dahil) ve henüz bitmemiş etkinlikler.
+// Seri, yapılmamış ilk günüyle bir kez geçer.
+func Upcoming(items []Item, now time.Time) []Entry {
+	ahead := func(e Entry) bool {
+		return !e.Done && (e.Kind == "task" || instant(e.Start).Add(time.Duration(e.Duration)*time.Minute).After(now))
+	}
+	today := now.In(Zone).Format(DateLayout)
+	entries := []Entry{}
+	for _, it := range items {
+		if it.Recurrence == nil {
+			if e, _ := it.nearest(now); ahead(e) {
+				entries = append(entries, e)
+			}
+			continue
+		}
+		for date := range it.Dates(shiftDate(today, horizon)) {
+			if date < today || it.Occurrences[date].Cancelled {
+				continue
+			}
+			if e := it.occurrence(date); ahead(e) {
+				entries = append(entries, e)
+				break
+			}
+		}
+	}
+	return entries
+}
+
+// horizon serinin sıradaki gününün en çok kaç gün ileride aranacağıdır.
+const horizon = 5 * 366
+
+// Planned verilen güne düşen planlı öğeleri verir; başka güne planlanmış ama o gün teslim edilecekler de girer.
+func Planned(items []Item, day, now time.Time) []Entry {
+	from, to := Day(day)
 	return slices.DeleteFunc(Entries(items, from, to, now), func(e Entry) bool {
 		if e.Start == "" {
 			return true
@@ -94,7 +125,7 @@ func (it Item) nearest(now time.Time) (Entry, bool) {
 	}
 	today := now.In(Zone).Format(DateLayout)
 	found := ""
-	for date := range it.Dates(shiftDate(today, 5*366)) {
+	for date := range it.Dates(shiftDate(today, horizon)) {
 		if it.Occurrences[date].Cancelled {
 			continue
 		}

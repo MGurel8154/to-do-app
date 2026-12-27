@@ -31,7 +31,9 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   const saved = await caches.match(PATH, { cacheName: CACHE })
   if (!saved) return null
   const snapshot = (await saved.json()) as Snapshot
-  return { ...snapshot, view: { ...snapshot.view, today: todays(snapshot.view.entries, nowLocal().slice(0, 10)) } }
+  const { entries, all = null } = snapshot.view // eski sürümün kopyasında all yoktur
+  const today = toDay(nowLocal())
+  return { ...snapshot, view: { ...snapshot.view, all, today: planned(entries, fromDay(today)), tomorrow: planned(entries, fromDay(today + 1)) } }
 }
 
 export async function clearSnapshot(): Promise<void> {
@@ -39,12 +41,12 @@ export async function clearSnapshot(): Promise<void> {
   if ('caches' in window) await caches.delete(CACHE)
 }
 
-/** Kopya dünden kalmış olabilir; bugünün listesi kopyadaki öğelerden yeniden çıkarılır. */
-export function todays(entries: Entry[], today: string): Entry[] {
-  const from = toMinutes(`${today}T00:00`)
+/** Kopya dünden kalmış olabilir; bugünün ve yarının listesi kopyadaki öğelerden yeniden çıkarılır. */
+export function planned(entries: Entry[], day: string): Entry[] {
+  const from = toMinutes(`${day}T00:00`)
   return entries.filter((e) => {
     if (!e.start) return false
     const start = toMinutes(e.start)
-    return (start < from + 1440 && start + e.duration > from) || e.deadline.startsWith(today)
+    return (start < from + 1440 && start + e.duration > from) || e.deadline.startsWith(day)
   })
 }

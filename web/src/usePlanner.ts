@@ -13,8 +13,8 @@ const SNAPSHOT_MS = 5 * 60_000
  * Görünen aralığın verisini tutar. Değişiklikler sıraya girer: hızlı art arda sürüklemede
  * her istek bir öncekinin ürettiği sürümü kullanır.
  */
-export function usePlanner(user: User, from: string, to: string, onSignedOut: () => void) {
-  const [view, setView] = useState<View>({ entries: [], today: [], categories: [], lastCategoryId: '', lastReminders: [] })
+export function usePlanner(user: User, from: string, to: string, all: boolean, onSignedOut: () => void) {
+  const [view, setView] = useState<View>({ entries: [], today: [], tomorrow: [], all: null, categories: [], lastCategoryId: '', lastReminders: [] })
   const [toast, setToast] = useState<Toast | null>(null)
   const [offline, setOffline] = useState<Snapshot | null>(null)
   const snapshotDue = useRef(0) // çevrimdışı kopyanın yenileneceği an; değişiklik olunca hemen
@@ -25,8 +25,8 @@ export function usePlanner(user: User, from: string, to: string, onSignedOut: ()
   const undoStack = useRef<number[]>([])
   const redoStack = useRef<number[]>([])
   const [history, setHistory] = useState({ undo: false, redo: false })
-  const range = useRef({ from, to })
-  range.current = { from, to }
+  const range = useRef({ from, to, all })
+  range.current = { from, to, all }
 
   const fail = useCallback(
     (error: unknown) => {
@@ -41,7 +41,7 @@ export function usePlanner(user: User, from: string, to: string, onSignedOut: ()
   const refresh = useCallback(async () => {
     const id = ++request.current
     try {
-      const next = await api.view(range.current.from, range.current.to)
+      const next = await api.view(range.current.from, range.current.to, range.current.all)
       next.categories.sort((a, b) => a.name.localeCompare(b.name, tr.locale))
       // Bu arada yeni istek veya değişiklik başladıysa eski yanıt ekrandakini ezmesin.
       if (id !== request.current || pending.current > 0) return
@@ -61,15 +61,19 @@ export function usePlanner(user: User, from: string, to: string, onSignedOut: ()
     const session = currentSession()
     const wide = snapshotRange()
     try {
-      await saveSnapshot({ user, view: await api.view(wide.from, wide.to), ...wide, savedAt: nowLocal() }, session)
+      await saveSnapshot({ user, view: await api.view(wide.from, wide.to, true), ...wide, savedAt: nowLocal() }, session)
     } catch (error) {
       console.error(error) // kopya alınamaması kullanımı engellemez
     }
   }, [fail, user])
 
+  const hadAll = useRef(all)
   useEffect(() => {
-    void refresh()
-  }, [refresh, from, to])
+    // Tümü kapanırken veri yerinde kalır; liste boşalıp zıplamadan toplanır.
+    const closing = hadAll.current && !all
+    hadAll.current = all
+    if (!closing) void refresh()
+  }, [refresh, from, to, all])
 
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && void refresh()
@@ -151,7 +155,7 @@ export function usePlanner(user: User, from: string, to: string, onSignedOut: ()
   const preview = useCallback((entry: Entry, changes: Partial<Entry>) => {
     const key = entryKey(entry)
     const apply = (list: Entry[]) => list.map((e) => (entryKey(e) === key ? { ...e, ...changes } : e))
-    setView((v) => ({ ...v, entries: apply(v.entries), today: apply(v.today) }))
+    setView((v) => ({ ...v, entries: apply(v.entries), today: apply(v.today), tomorrow: apply(v.tomorrow), all: v.all && apply(v.all) }))
   }, [])
 
   const target = (entry: Entry, scope: Scope) => ({

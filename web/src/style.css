@@ -134,7 +134,8 @@ kbd { font: inherit; font-size: 12px; }
 .category-toggle small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .add-category { width: 100%; justify-content: flex-start; gap: 10px; margin-top: 4px; padding: 8px 9px; border-color: transparent; background: none; color: var(--muted); }
 
-.tasks { grid-area: tasks; display: flex; flex-direction: column; min-height: 0; }
+.side { grid-area: tasks; display: flex; flex-direction: column; min-height: 0; }
+.tasks { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .quick-add { display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; transition: border-color var(--fast), box-shadow var(--fast); }
 .quick-add:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .quick-add > input { width: 100%; border: 0; background: none; padding: 4px; font-size: 15px; outline: none; }
@@ -499,22 +500,28 @@ dialog footer .danger { margin-right: auto; }
   .icon-button { min-width: 40px; min-height: 40px; }
   .avatar { width: 34px; height: 34px; }
   .menu > div button { min-height: 44px; }
-  .tasks, .calendar-pane { grid-area: main; }
+  .side { display: contents; }
+  .calendar-pane, .add, .tasks { grid-area: main; min-width: 0; }
   .calendar-pane { border-width: 1px 0 0; border-radius: 0; }
-  .tasks { padding: 4px 12px 0; }
-  /* İki sekme yan yana iki sayfa gibi kayar. Görünmeyen de yerleşik kalır; dönünce içi yeniden kurulup oynamaz. */
+  .add, .tasks { padding: 4px 12px 0; }
+  .quick-add { gap: 14px; padding: 16px; }
+  .quick-add > input { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .quick-add :is(select, .primary, .when input:not([type='checkbox'])) { min-height: 44px; }
+  .quick-add .segmented span { padding-block: 10px; }
+  /* Sekmeler yan yana sayfalar gibi kayar. Görünmeyen de yerleşik kalır; dönünce içi yeniden kurulup oynamaz. */
   .app { overflow: clip; }
-  .tasks, .calendar-pane { transition: translate 380ms cubic-bezier(0.32, 0.72, 0, 1), visibility 380ms; }
-  .tab-calendar .tasks { visibility: hidden; translate: 100%; }
-  .tab-tasks .calendar-pane { visibility: hidden; translate: -100%; }
-  .tab-tasks .actions { display: none; }
-  .tabs { grid-area: tabs; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .calendar-pane, .add, .tasks { transition: translate 380ms cubic-bezier(0.32, 0.72, 0, 1), visibility 380ms; }
+  .tab-calendar :is(.add, .tasks), .tab-add .tasks { visibility: hidden; translate: 100%; }
+  .tab-tasks :is(.calendar-pane, .add), .tab-add .calendar-pane { visibility: hidden; translate: -100%; }
+  .app:not(.tab-calendar) .actions { display: none; }
+  .tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .tabs button {
     flex-direction: column; gap: 2px; border: 0; border-radius: 0; padding: 8px; background: none; color: var(--muted); font-size: 12px;
     /* Gecikme, solan düğmelerle üst üste binmeyi önler. */
     transition: color var(--fast), opacity var(--slow) var(--ease) 90ms, translate var(--slow) var(--ease) 90ms, visibility var(--slow) 90ms;
   }
   .tabs button[aria-pressed='true'] { color: var(--accent); }
+  .tabs button:hover:not(:disabled) { background: none; } /* iPhone'da dokunulan düğme üzerine gelinmiş sayılır */
   .month { --row: 18px; --head: 30px; }
   .month header { font-size: 12px; }
   .month header span { padding: 0; text-align: center; }

@@ -445,14 +445,52 @@ func TestTodayIsIndependentOfRange(t *testing.T) {
 	} {
 		c.must("POST", "/api/items", body, nil)
 	}
-	var v struct{ Today []planner.Entry }
+	var v struct{ Today, Tomorrow, All []planner.Entry }
+	names := func(list []planner.Entry) string {
+		var got []string
+		for _, e := range list {
+			got = append(got, e.Title)
+		}
+		slices.Sort(got)
+		return strings.Join(got, ",")
+	}
 	c.must("GET", "/api/view?from=2027-05-01&to=2027-06-01", "", &v)
+	if s := names(v.Today); s != "bugün,gece,seri,teslim" {
+		t.Fatal(s)
+	}
+	if s := names(v.Tomorrow); s != "seri,yarın" || v.All != nil {
+		t.Fatal(s, v.All)
+	}
+}
+
+// Tümü: açık görevler ve bitmemiş etkinlikler; seri yapılmamış ilk günüyle bir kez.
+func TestAllList(t *testing.T) {
+	h, _ := setup(t)
+	c := signIn(t, h, "a@example.com") // şimdi: 2026-12-24 12:00
+	for _, body := range []string{
+		`{"title":"geciken","start":"2026-11-01T10:00"}`,
+		`{"title":"saatsiz"}`,
+		`{"title":"uzak","start":"2028-03-01T10:00"}`,
+		`{"title":"geçmiş etkinlik","kind":"event","start":"2026-12-24T09:00","duration":60}`,
+		`{"title":"süren etkinlik","kind":"event","start":"2026-12-24T11:30","duration":60}`,
+		`{"title":"bitmiş seri","start":"2026-12-01T09:00","recurrence":{"freq":"daily","until":"2026-12-10"}}`,
+	} {
+		c.must("POST", "/api/items", body, nil)
+	}
+	var made struct{ ID string }
+	c.must("POST", "/api/items", `{"title":"yapılan"}`, &made)
+	c.must("POST", "/api/items/"+made.ID+"/done", `{"done":true}`, nil)
+	c.must("POST", "/api/items", `{"title":"seri","start":"2026-12-01T09:00","recurrence":{"freq":"daily"}}`, &made)
+	c.must("POST", "/api/items/"+made.ID+"/done", `{"occurrence":"2026-12-24","done":true}`, nil)
+	c.must("POST", "/api/items", `{"title":"etkinlik serisi","kind":"event","start":"2026-12-01T09:00","recurrence":{"freq":"daily"}}`, nil)
+	var v struct{ All []planner.Entry }
+	c.must("GET", "/api/view?from=2027-05-01&to=2027-06-01&all=1", "", &v)
 	var got []string
-	for _, e := range v.Today {
-		got = append(got, e.Title)
+	for _, e := range v.All {
+		got = append(got, e.Title+" "+e.Occurrence)
 	}
 	slices.Sort(got)
-	if s := strings.Join(got, ","); s != "bugün,gece,seri,teslim" {
+	if s := strings.Join(got, ","); s != "etkinlik serisi 2026-12-25,geciken ,saatsiz ,seri 2026-12-25,süren etkinlik ,uzak " {
 		t.Fatal(s)
 	}
 }

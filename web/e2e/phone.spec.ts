@@ -59,9 +59,20 @@ test('dokununca tutamaçlar ve menü çıkar, menüden kopyalanır', async ({ pa
 })
 
 test('sayfa yana taşmaz, görevler ayrı sekmededir', async ({ page }) => {
-  await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
-  await expect(page.getByPlaceholder('Yeni görev')).toBeVisible()
+  const tabs = page.locator('.tabs')
+  await expect(tabs.getByRole('button')).toHaveText(['Takvim', 'Ekle', 'Görevler'])
+  await tabs.getByRole('button', { name: 'Görevler' }).tap()
+  await expect(page.locator('.section.today')).toBeVisible()
+  await expect(page.getByPlaceholder('Yeni görev')).toBeHidden()
   await expect(page.locator('.calendar')).toBeHidden()
+
+  await tabs.getByRole('button', { name: 'Ekle' }).tap()
+  await expect(page.locator('.section.today')).toBeHidden()
+  await page.getByPlaceholder('Yeni görev').fill('Süt al')
+  await page.locator('.quick-add').getByRole('button', { name: 'Ekle' }).tap()
+  await expect(page.getByPlaceholder('Yeni görev')).toHaveValue('')
+  await tabs.getByRole('button', { name: 'Görevler' }).tap()
+  await expect(page.locator('.section.unscheduled')).toContainText('Süt al')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -118,7 +129,7 @@ test('seçilen öğenin düğmeleri takvimi kapatmaz, sekmelerin yerine gelir', 
   await expect(calendarTab).toBeVisible()
 })
 
-test('sekmeler yan yana kayar, kutucuklar yeniden belirmez', async ({ page }) => {
+test('sekmeler yan yana sayfalar gibi kayar, kutucuklar yeniden belirmez', async ({ page }) => {
   await add(page, { title: 'Toplantı', start: `${month}-10T11:00`, duration: 60 })
   await reload(page)
   await showView(page, 'Ay')
@@ -144,13 +155,13 @@ test('yazı kutuları iPhone’un sayfayı yakınlaştırdığı boydan küçük
         .filter((el) => !['checkbox', 'radio'].includes((el as HTMLInputElement).type) && parseFloat(getComputedStyle(el).fontSize) < 16)
         .map((el) => el.outerHTML.slice(0, 120)),
     )
-  await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
+  await page.locator('.tabs').getByRole('button', { name: 'Ekle' }).tap()
   await page.locator('.quick-add').getByText('Etkinlik').tap()
   expect(await small()).toEqual([])
   await add(page, { title: 'Ödev', subtasks: [{ id: '', title: 'Bölüm 1', done: false }] })
   await page.reload()
   await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
-  await page.locator('.task-title').tap()
+  await page.locator('.section.unscheduled .task-title').tap()
   await expect(page.getByRole('dialog')).toBeVisible()
   expect(await small()).toEqual([])
   await page.keyboard.press('Escape')

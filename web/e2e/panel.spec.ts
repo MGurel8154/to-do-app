@@ -211,3 +211,27 @@ test.describe('telefonda', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 })
+
+test('Yarın ve Tümü listeleri', async ({ page }) => {
+  const tomorrow = fromDay(toDay(nowLocal()) + 1)
+  await add(page, { title: 'Yarınki sunum', start: `${tomorrow}T10:00`, duration: 60 })
+  await add(page, { title: 'Yıllar sonra', start: '2031-05-01T10:00', duration: 60 })
+  await add(page, { title: 'Tarihsiz' })
+  await add(page, { title: 'Her gün', start: `${tomorrow}T08:00`, duration: 30, recurrence: { freq: 'daily', interval: 1, weekdays: null, until: '', count: 0 } })
+  await reload(page)
+  const list = (name: string) => page.locator(`.section.${name} .task-title`)
+  await expect(list('tomorrow')).toHaveText(['Her gün', 'Yarınki sunum'])
+  await expect(page.locator('.section.tomorrow .task', { hasText: 'sunum' })).toContainText('10:00–11:00')
+
+  const all = page.locator('.section.all')
+  await expect(all.locator('.task')).toHaveCount(0)
+  await all.locator('h2 button').click()
+  await expect(list('all')).toHaveText(['Her gün', 'Yarınki sunum', 'Yıllar sonra', 'Tarihsiz'])
+  await expect(all.locator('.count')).toHaveText('4')
+  await all.locator('.task', { hasText: 'Tarihsiz' }).locator('.check').click()
+  await expect(list('all')).toHaveText(['Her gün', 'Yarınki sunum', 'Yıllar sonra'])
+  await page.reload() // açık kaldığı hatırlanır
+  await expect(list('all')).toHaveCount(3)
+  await all.locator('h2 button').click()
+  await expect(list('all').first()).toBeHidden()
+})
