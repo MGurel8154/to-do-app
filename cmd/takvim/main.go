@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"golang.org/x/term"
 
+	"takvim/internal/cli"
 	"takvim/internal/notify"
 	"takvim/internal/server"
 	"takvim/internal/store"
@@ -30,7 +32,10 @@ import (
 const usage = `Kullanım:
   takvim serve    [-db dosya] [-addr 127.0.0.1:8080]
   takvim user add [-db dosya] -email adres
-  takvim passwd   [-db dosya] -email adres`
+  takvim passwd   [-db dosya] -email adres
+
+Terminalden kullanım (hesap ayarlarından alınan erişim anahtarıyla):
+` + cli.Usage
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -42,6 +47,13 @@ func main() {
 func run(args []string) error {
 	command := strings.Join(args[:min(1, len(args))], "")
 	rest := args[min(1, len(args)):]
+	if slices.Contains(cli.Commands, command) {
+		app, err := cli.New(os.Stdout, func() (string, error) { return readSecret("Erişim anahtarı: ") })
+		if err != nil {
+			return err
+		}
+		return app.Run(command, rest)
+	}
 	if command == "user" && len(rest) > 0 && rest[0] == "add" {
 		command, rest = "user add", rest[1:]
 	}
@@ -121,8 +133,21 @@ func account(st *store.Store, command, email string) error {
 	return err
 }
 
-// readPassword terminalde parolayı göstermeden iki kez sorar; borudan gelirse ilk satırı okur.
+// readPassword terminalde parolayı iki kez sorar.
 func readPassword() (string, error) {
+	first, err := readSecret("Parola: ")
+	if err != nil || !term.IsTerminal(int(os.Stdin.Fd())) {
+		return first, err
+	}
+	second, err := readSecret("Parola (tekrar): ")
+	if err == nil && first != second {
+		err = errors.New("parolalar aynı değil")
+	}
+	return first, err
+}
+
+// readSecret yazılanı terminalde göstermez; girdi borudan gelirse ilk satırı okur.
+func readSecret(prompt string) (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -131,21 +156,10 @@ func readPassword() (string, error) {
 		}
 		return strings.TrimRight(line, "\r\n"), err
 	}
-	ask := func(prompt string) (string, error) {
-		fmt.Print(prompt)
-		b, err := term.ReadPassword(fd)
-		fmt.Println()
-		return string(b), err
-	}
-	first, err := ask("Parola: ")
-	if err != nil {
-		return "", err
-	}
-	second, err := ask("Parola (tekrar): ")
-	if err == nil && first != second {
-		err = errors.New("parolalar aynı değil")
-	}
-	return first, err
+	fmt.Print(prompt)
+	b, err := term.ReadPassword(fd)
+	fmt.Println()
+	return string(b), err
 }
 
 func serve(st *store.Store, listener net.Listener) error {

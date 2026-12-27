@@ -13,6 +13,19 @@ make build
 
 Veriler `~/.local/share/takvim/takvim.db` dosyasında durur. Yeni sürüm veritabanı yapısını değiştirecekse önce yanına `.yedek` uzantılı bir kopya bırakır. Başka yer için `-db dosya` kullan. Unutulan parolayı yenilemek için: `./takvim passwd -email ...`. Sonraki hesaplar, ilk hesabın menüden ürettiği davet koduyla sitede açılır.
 
+## Terminalden kullanım
+Sitede Hesap ayarları > Erişim anahtarları'ndan bir anahtar üret, sonra:
+
+```sh
+takvim baglan -url https://takvim.example.com   # anahtarı sorar, ~/.config/takvim içine kaydeder
+takvim liste
+takvim ekle "Diş hekimi" -tarih cuma -saat 14:00 -sure 45 -hatirlat 60
+takvim tamamla 2                                # son listedeki numara
+takvim geri                                     # son değişikliği geri alır
+```
+
+Bütün komutlar için seçeneksiz `takvim` yaz.
+
 ## Geliştirme
 `./takvim serve` açıkken `cd web && npm run dev` arayüzü anında yenilenen biçimde `http://localhost:5173` adresinde açar.
 
@@ -24,6 +37,7 @@ Veriler `~/.local/share/takvim/takvim.db` dosyasında durur. Yeni sürüm verita
 - `internal/store`: SQLite ve geri alma geçmişi
 - `internal/server`: giriş ve HTTP API
 - `internal/notify`: zamanı gelen hatırlatmaları telefona ve tarayıcıya gönderme (Web Push)
+- `internal/cli`: terminal komutları
 - `internal/ics`: `.ics` okuma
 - `web`: React arayüzü
 - `ogren`: uygulamadan bağımsız Go görevleri

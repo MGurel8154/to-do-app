@@ -5,7 +5,6 @@ import (
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -171,13 +170,7 @@ func describe(notice planner.Notice, now time.Time) string {
 	}
 }
 
-var (
-	months = [...]string{"Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"}
-	days   = [...]string{"Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"}
-)
-
 func when(local string, untimed bool, now time.Time) string {
-	date, _ := time.Parse(planner.DateLayout, local[:10])
 	var text string
 	switch local[:10] {
 	case now.In(planner.Zone).Format(planner.DateLayout):
@@ -185,7 +178,7 @@ func when(local string, untimed bool, now time.Time) string {
 	case now.In(planner.Zone).AddDate(0, 0, 1).Format(planner.DateLayout):
 		text = "yarın"
 	default:
-		text = fmt.Sprintf("%d %s %s", date.Day(), months[date.Month()-1], days[date.Weekday()])
+		text = planner.DayName(local[:10])
 	}
 	if !untimed {
 		text += " " + local[11:]
