@@ -48,7 +48,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.
 - Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. MCP girişi için OAuth öngörülür.
 - Çevrimdışı: önce salt okunur. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
-- Yedek: her gece şifreli, 30 gün saklanır. Bilgisayar saat başı yeni yedeği kendisi çeker. Anahtar sunucuda durmaz.
+- Yedek: her gece sunucuda alınır, en yeni 30 yedek saklanır. Bilgisayara gönderilmez; sunucu kaybolursa yedekler de kaybolur.
 
 ## Aşamalar
 1. Takvim, görevler, tekrar, geri alma, giriş, en sonda `.ics` aktarımı
