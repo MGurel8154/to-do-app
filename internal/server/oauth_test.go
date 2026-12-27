@@ -420,3 +420,21 @@ func TestOAuthRegistration(t *testing.T) {
 		t.Error("kayıt sınırsız", code)
 	}
 }
+
+// Grok ve Grok Bot'un bilinen dönüş adresleri. Bot, yanında kullanılamayan bir cursor:// adresi de kaydettirir.
+func TestOAuthGrok(t *testing.T) {
+	o := oauth(t)
+	web := "https://grok.com/connectors-oauth-exchange-code/"
+	bot := []string{"cursor://anysphere.cursor-mcp/oauth/callback", "https://www.cursor.com/agents/mcp/oauth/callback", "http://localhost:8787/callback"}
+	for uri, id := range map[string]any{
+		web:    o.register("none", web)["client_id"],
+		bot[1]: o.register("none", bot...)["client_id"],
+		bot[2]: o.register("none", bot...)["client_id"],
+	} {
+		code := o.allow(query(id.(string), uri)).Get("code")
+		status, a := o.token("grant_type", "authorization_code", "client_id", id.(string), "code", code, "code_verifier", verifier, "redirect_uri", uri)
+		if status != 200 || !o.works(a["access_token"]) {
+			t.Errorf("%s: %d %v", uri, status, a)
+		}
+	}
+}

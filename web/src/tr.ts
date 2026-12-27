@@ -183,7 +183,7 @@ export const tr = {
     keyUnused: 'Henüz kullanılmadı',
     keyRevoke: 'İptal et',
     apps: 'Bağlı uygulamalar',
-    appsNote: 'Claude, ChatGPT gibi yapay zekaların ayarlarında özel bağlayıcı (connector) olarak bu adresi ekle. Seni buraya getirip izin ister.',
+    appsNote: 'Claude, ChatGPT, Grok gibi yapay zekaların ayarlarında özel bağlayıcı (connector) olarak bu adresi ekle. Seni buraya getirip izin ister.',
     appsAddress: 'Bağlantı adresi',
     appRevoke: 'Bağlantıyı kes',
     remove: 'Hesabı sil',

@@ -27,7 +27,7 @@ takvim geri                                     # son değişikliği geri alır
 Bütün komutlar için seçeneksiz `takvim` yaz.
 
 ## Yapay zekadan kullanım (MCP)
-Takvim, `/mcp` adresinde bir MCP sunucusudur. claude.ai, ChatGPT ve Gemini'de ayarlardan özel bağlayıcı (connector) olarak `https://takvim.example.com/mcp` adresini ekle; site açılıp izin ister. Claude Code'da:
+Takvim, `/mcp` adresinde bir MCP sunucusudur. claude.ai, ChatGPT, Grok ve Gemini'de ayarlardan özel bağlayıcı (connector) olarak `https://takvim.example.com/mcp` adresini ekle; site açılıp izin ister. Claude Code'da:
 
 ```sh
 claude mcp add --scope user --transport http takvim https://takvim.example.com/mcp
