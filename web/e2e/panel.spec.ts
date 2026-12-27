@@ -15,7 +15,7 @@ test('bugünün işleri başka aya bakarken de sağda durur; sıradaki vurgulan�
   await page.getByRole('button', { name: 'Sonraki' }).click()
   await page.getByRole('button', { name: 'Sonraki' }).click()
   const section = page.locator('.section.today')
-  await expect(section.locator('.task')).toHaveCount(2)
+  await expect(section.locator('.task')).toHaveCount(1) // etkinlik yalnızca takvimde görünür
   await expect(section.locator('.next')).toContainText('Sabaha dek')
   await expect(section.locator('.badge')).toHaveText('Şimdi')
   await section.locator('.check').click()
@@ -215,6 +215,7 @@ test.describe('telefonda', () => {
 test('Yarın ve Tümü listeleri', async ({ page }) => {
   const tomorrow = fromDay(toDay(nowLocal()) + 1)
   await add(page, { title: 'Yarınki sunum', start: `${tomorrow}T10:00`, duration: 60 })
+  await add(page, { title: 'Yarınki sınav', kind: 'event', start: `${tomorrow}T12:00`, duration: 60 })
   await add(page, { title: 'Yıllar sonra', start: '2031-05-01T10:00', duration: 60 })
   await add(page, { title: 'Tarihsiz' })
   await add(page, { title: 'Her gün', start: `${tomorrow}T08:00`, duration: 30, recurrence: { freq: 'daily', interval: 1, weekdays: null, until: '', count: 0 } })

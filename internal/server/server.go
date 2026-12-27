@@ -240,7 +240,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) erro
 		if err != nil {
 			return err
 		}
-		all = planner.Upcoming(everything, now)
+		all = planner.OpenTasks(everything, now)
 	}
 	return respond(w, map[string]any{
 		"today": planner.Planned(near, today, now), "tomorrow": planner.Planned(near, tomorrow, now), "all": all,

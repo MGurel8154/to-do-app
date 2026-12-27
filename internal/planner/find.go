@@ -14,27 +14,23 @@ func Day(now time.Time) (from, to time.Time) {
 	return from, from.AddDate(0, 0, 1)
 }
 
-// Upcoming bitmemiş her şeyi verir: açık görevler (geciken ve saatsizler dahil) ve henüz bitmemiş etkinlikler.
-// Seri, yapılmamış ilk günüyle bir kez geçer.
-func Upcoming(items []Item, now time.Time) []Entry {
-	ahead := func(e Entry) bool {
-		return !e.Done && (e.Kind == "task" || instant(e.Start).Add(time.Duration(e.Duration)*time.Minute).After(now))
-	}
+// OpenTasks açık görevlerin tamamını verir, geciken ve saatsizler dahil. Seri, yapılmamış ilk günüyle bir kez geçer.
+func OpenTasks(items []Item, now time.Time) []Entry {
 	today := now.In(Zone).Format(DateLayout)
 	entries := []Entry{}
 	for _, it := range items {
+		if it.Kind != "task" {
+			continue
+		}
 		if it.Recurrence == nil {
-			if e, _ := it.nearest(now); ahead(e) {
+			if e, _ := it.nearest(now); !e.Done {
 				entries = append(entries, e)
 			}
 			continue
 		}
 		for date := range it.Dates(shiftDate(today, horizon)) {
-			if date < today || it.Occurrences[date].Cancelled {
-				continue
-			}
-			if e := it.occurrence(date); ahead(e) {
-				entries = append(entries, e)
+			if o := it.Occurrences[date]; date >= today && !o.Cancelled && o.DoneAt == 0 {
+				entries = append(entries, it.occurrence(date))
 				break
 			}
 		}

@@ -9,10 +9,10 @@ import { tr } from './tr.ts'
 
 type Props = {
   entries: Entry[]
-  /** Bugüne ve yarına düşen öğeler; takvimde açık olan dönemden bağımsızdır. */
+  /** Bugüne ve yarına düşen öğeler (etkinlikler gösterilmez); takvimde açık olan dönemden bağımsızdır. */
   today: Entry[]
   tomorrow: Entry[]
-  /** Bitmemiş her şey. Liste kapalıyken istenmez, null olur. */
+  /** Açık görevlerin tamamı. Liste kapalıyken istenmez, null olur. */
   all: Entry[] | null
   allOpen: boolean
   onAllOpen: (open: boolean) => void
@@ -187,7 +187,7 @@ export function TaskList(props: Props) {
   const overdue = tasks.filter((e) => e.overdue).sort(byUrgency)
   const open = tasks.filter((e) => !e.start && !e.done && !e.overdue).sort((a, b) => a.position - b.position)
   // Gecikenler kendi listesinde durur; aynı görev iki kez görünmez.
-  const planned = (list: Entry[]) => list.filter((e) => !e.overdue).sort((a, b) => a.start.localeCompare(b.start))
+  const planned = (list: Entry[]) => list.filter((e) => e.kind === 'task' && !e.overdue).sort((a, b) => a.start.localeCompare(b.start))
   const today = planned(props.today)
   const tomorrow = planned(props.tomorrow)
   // Tarihsizler sonda, listedeki sıralarıyla.
@@ -209,7 +209,6 @@ export function TaskList(props: Props) {
           own?.color ?? 'gray',
           entry.done && 'done',
           entry === next && 'next',
-          list === 'today' && entry.kind === 'event' && ends(entry) <= props.now && 'past',
           list === 'open' && target?.dragged === entry.id && 'dragged',
           list === 'open' && target?.id === entry.id && target.edge,
         ]
@@ -235,7 +234,7 @@ export function TaskList(props: Props) {
           if (e.pointerType === 'mouse' && !entry.done) props.onDrag(e, entry)
         }}
       >
-        {entry.kind === 'task' ? <Check entry={entry} onToggle={props.onToggle} /> : <i className="dot" />}
+        <Check entry={entry} onToggle={props.onToggle} />
         <div>
           <strong className="task-title">
             <span>{entry.title}</span>

@@ -197,9 +197,7 @@ summary { cursor: pointer; }
 .task details { font-size: 13px; color: var(--muted); margin-top: 4px; cursor: auto; }
 .task details label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; color: var(--ink); cursor: pointer; }
 .task details :checked + span { text-decoration: line-through; color: var(--muted); }
-.task > .dot { margin: 5px 4px 0; border-radius: 3px; }
 .task.next { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
-.task.past { opacity: 0.6; }
 .badge { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .task.dragged { opacity: 0.4; }
 .sections .sortable { padding-top: 7px; }

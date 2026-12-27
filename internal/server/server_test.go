@@ -463,7 +463,7 @@ func TestTodayIsIndependentOfRange(t *testing.T) {
 	}
 }
 
-// Tümü: açık görevler ve bitmemiş etkinlikler; seri yapılmamış ilk günüyle bir kez.
+// Tümü: yalnızca açık görevler; seri yapılmamış ilk günüyle bir kez.
 func TestAllList(t *testing.T) {
 	h, _ := setup(t)
 	c := signIn(t, h, "a@example.com") // şimdi: 2026-12-24 12:00
@@ -471,8 +471,7 @@ func TestAllList(t *testing.T) {
 		`{"title":"geciken","start":"2026-11-01T10:00"}`,
 		`{"title":"saatsiz"}`,
 		`{"title":"uzak","start":"2028-03-01T10:00"}`,
-		`{"title":"geçmiş etkinlik","kind":"event","start":"2026-12-24T09:00","duration":60}`,
-		`{"title":"süren etkinlik","kind":"event","start":"2026-12-24T11:30","duration":60}`,
+		`{"title":"etkinlik","kind":"event","start":"2026-12-25T11:30","duration":60}`,
 		`{"title":"bitmiş seri","start":"2026-12-01T09:00","recurrence":{"freq":"daily","until":"2026-12-10"}}`,
 	} {
 		c.must("POST", "/api/items", body, nil)
@@ -490,7 +489,7 @@ func TestAllList(t *testing.T) {
 		got = append(got, e.Title+" "+e.Occurrence)
 	}
 	slices.Sort(got)
-	if s := strings.Join(got, ","); s != "etkinlik serisi 2026-12-25,geciken ,saatsiz ,seri 2026-12-25,süren etkinlik ,uzak " {
+	if s := strings.Join(got, ","); s != "geciken ,saatsiz ,seri 2026-12-25,uzak " {
 		t.Fatal(s)
 	}
 }
