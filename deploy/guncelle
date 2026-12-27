@@ -1,10 +1,19 @@
 #!/bin/bash
-# Takvimi yeni sürüme geçirir: sudo ~/kurulum/guncelle
+# ~/kurulum/takvim dosyasındaki yeni sürüme geçer. Kurulu adı takvim-guncelle'dir; bkz. guncelle-kur.
 # Yeni sürüm açılmazsa eski programa ve güncelleme öncesi veritabanına kendiliğinden döner.
+#
+# Parolasız çalışabildiği için, yükleyen kullanıcının ya da takvim'in değiştirebildiği
+# dosyalara root olarak dokunmaz: o işleri dosyanın sahibi olarak yapar.
 set -euo pipefail
 
-here=$(dirname "$(readlink -f "$0")")
-new=${NEW:-$here/takvim}
+if [ "$(id -u)" != 0 ]; then
+	exec sudo "$(readlink -f "$0")"
+fi
+exec 9<"$0"
+flock -n 9 || { echo "Başka bir güncelleme sürüyor." >&2; exit 1; }
+
+uploader=${SUDO_USER:-root}
+new=${NEW:-$(getent passwd "$uploader" | cut -d: -f6)/kurulum/takvim}
 program=${PROGRAM:-/usr/local/bin/takvim}
 data=${DATA:-/var/lib/takvim}
 owner=${OWNER:-takvim}
@@ -12,11 +21,12 @@ port=${PORT:-8080}
 db=$data/takvim.db
 old=$program.onceki
 
-if [ "$(id -u)" != 0 ]; then
-	echo "Bu komut sudo ister: sudo $0" >&2
-	exit 1
-fi
-if cmp -s "$new" "$program"; then
+cd /
+umask 077
+staged=$(mktemp)
+trap 'rm -f "$staged"' EXIT
+runuser -u "$uploader" -- cat "$new" >"$staged"
+if cmp -s "$staged" "$program"; then
 	echo "Bu sürüm zaten kurulu."
 	exit 0
 fi
@@ -40,8 +50,8 @@ restore() {
 	systemctl stop takvim || true
 	install -m 755 "$old" "$program"
 	if [ -n "$copy" ]; then
-		rm -f "$db-wal" "$db-shm"
-		install -o "$owner" -g "$owner" -m 600 "$copy" "$db"
+		runuser -u "$owner" -- rm -f "$db-wal" "$db-shm"
+		runuser -u "$owner" -- install -m 600 "$copy" "$db"
 	fi
 	systemctl start takvim
 	if answers; then
@@ -58,13 +68,11 @@ echo "Takvim durduruluyor..."
 systemctl stop takvim
 # Servis durunca veritabanı değişmez; kopya bu yüzden tutarlıdır.
 target=$data/guncelleme-oncesi.db
-rm -f "$target"
-sqlite3 -readonly -bail "$db" "VACUUM INTO '$target'"
-[ "$(sqlite3 -readonly "$target" 'PRAGMA integrity_check')" = ok ]
-chown "$owner:$owner" "$target"
-chmod 600 "$target"
+runuser -u "$owner" -- rm -f "$target"
+runuser -u "$owner" -- sqlite3 -readonly -bail "$db" "VACUUM INTO '$target'"
+[ "$(runuser -u "$owner" -- sqlite3 -readonly "$target" 'PRAGMA integrity_check')" = ok ]
 copy=$target
-install -m 755 "$new" "$program"
+install -m 755 "$staged" "$program"
 systemctl start takvim
 answers
 trap - ERR INT TERM

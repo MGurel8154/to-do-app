@@ -41,8 +41,15 @@ Listeleme, arama, ekleme, düzenleme, tamamlama, silme ve geri alma araçları v
 
 ```sh
 make server                                  # deploy/takvim: her Linux'ta çalışan tek dosya
-scp deploy/takvim deploy/guncelle SUNUCU:kurulum/
-ssh -t SUNUCU sudo kurulum/guncelle          # açılmazsa eski sürüme ve veriye kendiliğinden döner
+scp deploy/takvim SUNUCU:kurulum/
+ssh SUNUCU takvim-guncelle                   # açılmazsa eski sürüme ve veriye kendiliğinden döner
+```
+
+`takvim-guncelle` sunucuya bir kez kurulur; bundan sonra parola sormaz. `guncelle` betiği değişirse yinelenir:
+
+```sh
+scp deploy/guncelle deploy/guncelle-kur SUNUCU:kurulum/
+ssh -t SUNUCU sudo kurulum/guncelle-kur
 ```
 
 `deploy/deneme.sh` bu betiği yerelde sınar.

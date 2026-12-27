@@ -12,15 +12,14 @@ cat >"$work/bin/systemctl" <<'S'
 #!/bin/bash
 alive() { [ -f "$WORK/pid" ] && kill -0 "$(cat "$WORK/pid")" 2>/dev/null; }
 case $1 in
-start) "$PROGRAM" serve -db "$DATA/takvim.db" -addr "127.0.0.1:$PORT" >>"$WORK/log" 2>&1 & echo $! >"$WORK/pid" ;;
+start) "$PROGRAM" serve -db "$DATA/takvim.db" -addr "127.0.0.1:$PORT" >>"$WORK/log" 2>&1 9<&- & echo $! >"$WORK/pid" ;;
 stop) alive && kill "$(cat "$WORK/pid")"; while alive; do sleep 0.1; done ;;
 is-active) alive ;;
 esac
 S
 printf '#!/bin/sh\n[ "$1" = -u ] && echo 0 || exec /usr/bin/id "$@"\n' >"$work/bin/id"
-printf '#!/bin/sh\nexit 0\n' >"$work/bin/chown"
-# install, sahibi değiştirmek için root ister; denemede o seçenekler atılır.
-printf '#!/bin/bash\nargs=(); while [ $# -gt 0 ]; do case $1 in -o|-g) shift 2;; *) args+=("$1"); shift;; esac; done\nexec /usr/bin/install "${args[@]}"\n' >"$work/bin/install"
+# Kullanıcı değiştirmek root ister; denemede komut doğrudan çalışır.
+printf '#!/bin/sh\nshift 3\nexec "$@"\n' >"$work/bin/runuser"
 chmod +x "$work"/bin/*
 export PATH=$work/bin:$PATH
 
