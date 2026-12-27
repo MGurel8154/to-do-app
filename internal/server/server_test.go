@@ -111,6 +111,55 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+func TestClientIP(t *testing.T) {
+	for _, c := range []struct {
+		name, remote string
+		forwarded    []string
+		want         string
+	}{
+		{"vekilsiz", "203.0.113.5:1234", nil, "203.0.113.5"},
+		{"dışarıdan uydurma başlık", "203.0.113.5:1234", []string{"198.51.100.1"}, "203.0.113.5"},
+		{"vekilden", "127.0.0.1:1234", []string{"198.51.100.1"}, "198.51.100.1"},
+		{"IPv6 vekilden", "[::1]:1234", []string{"2001:db8::1"}, "2001:db8::1"},
+		{"son değer geçerli", "127.0.0.1:1234", []string{"10.0.0.1, 198.51.100.1"}, "198.51.100.1"},
+		{"son başlık geçerli", "127.0.0.1:1234", []string{"10.0.0.1", "198.51.100.1"}, "198.51.100.1"},
+		{"yerelde vekilsiz", "127.0.0.1:1234", nil, "127.0.0.1"},
+		{"bozuk başlık", "127.0.0.1:1234", []string{"saçma"}, "127.0.0.1"},
+	} {
+		r := httptest.NewRequest("POST", "/api/login", nil)
+		r.RemoteAddr = c.remote
+		for _, v := range c.forwarded {
+			r.Header.Add("X-Forwarded-For", v)
+		}
+		if got := clientIP(r); got != c.want {
+			t.Errorf("%s: %q, beklenen %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Vekil arkasında bir adresin hatalı denemeleri başkasının girişini kilitlemez.
+func TestLoginLimitIsPerClientBehindProxy(t *testing.T) {
+	h, _ := setup(t)
+	login := func(ip, pass string) int {
+		r := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"email":"a@example.com","password":"`+pass+`"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Forwarded-For", ip)
+		r.RemoteAddr = "127.0.0.1:1234"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for range maxFailures {
+		login("198.51.100.1", "yanlış")
+	}
+	if code := login("198.51.100.1", password); code != 429 {
+		t.Fatalf("saldıran adres sınırlanmadı: %d", code)
+	}
+	if code := login("198.51.100.2", password); code != 200 {
+		t.Fatalf("başka adres de kilitlendi: %d", code)
+	}
+}
+
 func TestSessionLifecycle(t *testing.T) {
 	h, st := setup(t)
 	c := signIn(t, h, "A@example.com")

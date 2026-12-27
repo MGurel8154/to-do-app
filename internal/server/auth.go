@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -94,6 +95,23 @@ func (l *limiter) reset(key string) {
 	delete(l.failures, key)
 }
 
+// clientIP isteği gönderen adresi verir. İstek aynı makinedeki ters vekilden (Caddy) geliyorsa
+// gerçek adres X-Forwarded-For'un son değeridir: onu vekil ekler, öncekileri istemci uydurabilir.
+// Başka yerden gelen isteğin başlığına güvenilmez.
+func clientIP(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	peer, err := netip.ParseAddr(host)
+	if err != nil || !peer.Unmap().IsLoopback() {
+		return host
+	}
+	forwarded := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+	last := strings.TrimSpace(forwarded[strings.LastIndex(forwarded, ",")+1:])
+	if ip, err := netip.ParseAddr(last); err == nil {
+		return ip.Unmap().String()
+	}
+	return host
+}
+
 func tokenHash(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
@@ -111,7 +129,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &body); err != nil {
 		return err
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := clientIP(r)
 	now := s.now()
 	if !s.limiter.allow(ip, now) {
 		return apiError{http.StatusTooManyRequests, "too_many_attempts"}

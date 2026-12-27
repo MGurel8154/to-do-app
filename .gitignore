@@ -7,5 +7,6 @@ playwright-report/
 *.tsbuildinfo
 *.db
 *.db-*
+*.yedek
 .env
 /handoff*.md
