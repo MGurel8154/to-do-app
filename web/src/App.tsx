@@ -132,6 +132,9 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const categoryOf = (id = '') => (known.has(id) ? id : '')
   const visible = (e: Entry) => !hidden.includes(categoryOf(e.categoryId))
   const entries = view.entries.filter(visible)
+  // Sunucu dönemin birer gün dışını da verir; ekranda görünmeyen etkinlik sayılmaz.
+  const inPeriod = (e: Entry) => toMinutes(e.start) < (firstDay + dayCount) * DAY && toMinutes(e.start) + e.duration > firstDay * DAY
+  const counted = view.entries.filter((e) => e.kind === 'task' || inPeriod(e))
   // Silinmiş kategorilerin kimlikleri `hidden` içinde kalabilir; onlar sayılmaz.
   const hiddenCount = hidden.filter((id) => id === '' || known.has(id)).length
   const hiddenNote = hiddenCount > 0 ? ` (${tr.hiddenCategories(hiddenCount)})` : ''
@@ -435,7 +438,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         )}
       </nav>
 
-      <Sidebar categories={view.categories} entries={view.entries} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} />
+      <Sidebar categories={view.categories} entries={counted} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} />
       <div className="calendar-pane" ref={pane}>
         {mode === 'month' ? (
           <Month
@@ -573,7 +576,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
       {dialog === 'account' && <AccountDialog onClose={() => setDialog(null)} onDeleted={onSignedOut} />}
       {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
       {dialog === 'filter' && (
-        <FilterDialog categories={view.categories} entries={view.entries} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} onClose={() => setDialog(null)} />
+        <FilterDialog categories={view.categories} entries={counted} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} onClose={() => setDialog(null)} />
       )}
       {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}

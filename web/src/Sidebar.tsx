@@ -1,10 +1,11 @@
-import type { Category, Entry } from './api.ts'
+import type { Category, Entry, Kind } from './api.ts'
 import { Icon } from './Icon.tsx'
 import { Modal } from './Modal.tsx'
 import { tr } from './tr.ts'
 
 type Props = {
   categories: Category[]
+  /** Açık görevler ve gösterilen dönemdeki etkinlikler sayılır. */
   entries: Entry[]
   hidden: string[]
   onHide: (hidden: string[]) => void
@@ -44,7 +45,10 @@ function CategoryList({ categories, entries, hidden, onHide, onManage }: Props) 
       <ul className="category-list">
         {rows.map((c) => {
           const visible = !hidden.includes(c.id)
-          const open = entries.filter((e) => e.kind === 'task' && !e.done && (known.has(e.categoryId) ? e.categoryId : '') === c.id)
+          // Seriler gün gün sayılmaz.
+          const count = (kind: Kind) =>
+            new Set(entries.filter((e) => e.kind === kind && !e.done && (known.has(e.categoryId) ? e.categoryId : '') === c.id).map((e) => e.id)).size
+          const [tasks, events] = [count('task'), count('event')]
           return (
             <li key={c.id}>
               <label className={`category-toggle ${c.color}`} title={visible ? tr.hideCategory : tr.showCategory}>
@@ -57,8 +61,8 @@ function CategoryList({ categories, entries, hidden, onHide, onManage }: Props) 
                   <Icon name="check" size={12} />
                 </i>
                 <span>{c.name}</span>
-                {/* Seriler gün gün sayılmaz. */}
-                <small aria-label={tr.openTasks}>{new Set(open.map((e) => e.id)).size || ''}</small>
+                <Count icon="check" n={tasks} label={tr.taskCount(tasks)} />
+                <Count icon="calendar" n={events} label={tr.eventCount(events)} />
               </label>
             </li>
           )
@@ -69,5 +73,20 @@ function CategoryList({ categories, entries, hidden, onHide, onManage }: Props) 
         {tr.categoryAdd}
       </button>
     </>
+  )
+}
+
+/** Panelde simge ve sayı, yeri olan pencerede "3 görev" diye yazar. Sıfır boş bırakılır, sütun yerinde kalır. */
+function Count({ icon, n, label }: { icon: 'check' | 'calendar'; n: number; label: string }) {
+  return (
+    <small title={n ? label : undefined}>
+      {n > 0 && (
+        <>
+          <Icon name={icon} size={12} />
+          <b aria-hidden="true">{n}</b>
+          <em>{label}</em>
+        </>
+      )}
+    </small>
   )
 }

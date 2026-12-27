@@ -230,3 +230,15 @@ test('kategori paneli kapanınca takvim genişler, tercih kalır, gizli kategori
   await expect(sidebar).toBeVisible()
   expect((await pane()).width).toBeCloseTo(open.width, 0)
 })
+
+test('kategori panelinde görev ve etkinlik ayrı sayılır', async ({ page }) => {
+  const { categories } = await api<{ categories: { id: string; name: string }[] }>(page, 'GET', `/view?from=${day(0)}&to=${day(7)}`)
+  const categoryId = categories.find((c) => c.name === 'Okul')!.id
+  await add(page, { title: 'Ödev', categoryId })
+  await add(page, { title: 'Rapor', categoryId, start: `${day(2)}T10:00`, duration: 60 })
+  await add(page, { title: 'Ders', kind: 'event', categoryId, start: `${day(0)}T09:00`, duration: 60, recurrence: { freq: 'daily', interval: 1, weekdays: null, until: '', count: 0 } })
+  await add(page, { title: 'Pazartesi', kind: 'event', categoryId, start: `${day(7)}T09:00`, duration: 60 })
+  await reload(page)
+  const counts = page.locator('.sidebar .category-toggle', { hasText: 'Okul' }).locator('small b')
+  await expect(counts).toHaveText(['2', '1']) // hafta: seri bir kez, haftaya başlayan sayılmaz
+})

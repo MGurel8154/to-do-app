@@ -130,9 +130,16 @@ kbd { font: inherit; font-size: 12px; }
 .category-toggle :checked + i { background: var(--edge); }
 .category-toggle :checked + i .icon { scale: 1; }
 .category-toggle :focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
-.category-toggle span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.category-toggle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .category-toggle :not(:checked) ~ span { color: var(--muted); }
-.category-toggle small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-toggle small { flex: none; display: flex; align-items: center; gap: 3px; min-width: 32px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-toggle small b { font-weight: inherit; }
+.category-toggle small .icon { flex: none; stroke-width: 2.5; }
+.category-toggle small + small { margin-left: -4px; }
+.category-toggle em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.filter .category-toggle small { min-width: 64px; justify-content: flex-end; }
+.filter .category-toggle small :is(.icon, b) { display: none; }
+.filter .category-toggle em { position: static; width: auto; height: auto; clip-path: none; font-style: normal; }
 .add-category { width: 100%; justify-content: flex-start; gap: 10px; margin-top: 4px; padding: 8px 9px; border-color: transparent; background: none; color: var(--muted); }
 
 .side { grid-area: tasks; display: flex; flex-direction: column; min-height: 0; }

@@ -119,7 +119,8 @@ export const tr = {
   categoryAdd: 'Kategori ekle',
   hideCategory: 'Gizlemek için tıkla',
   showCategory: 'Göstermek için tıkla',
-  openTasks: 'açık görev',
+  taskCount: (n: number) => `${n} görev`,
+  eventCount: (n: number) => `${n} etkinlik`,
   suggestions: 'Hazır kategoriler',
   presets: [
     { name: 'Okul', color: 'blue' },
