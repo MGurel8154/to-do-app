@@ -286,6 +286,11 @@ func (s *Store) Update(ctx context.Context, userID, id string, version int, fn f
 func (s *Store) save(ctx context.Context, tx *sql.Tx, userID string, items []planner.Item) (Result, error) {
 	result := Result{Versions: map[string]int{}}
 	changes := make([]change, 0, len(items))
+	if slices.ContainsFunc(items, func(it planner.Item) bool { return it.Version == 0 }) {
+		if err := checkLimit(ctx, tx, "items", userID, len(items), maxItems); err != nil {
+			return result, err
+		}
+	}
 	for _, it := range items {
 		before, err := s.get(ctx, tx, userID, it.ID)
 		if err != nil {

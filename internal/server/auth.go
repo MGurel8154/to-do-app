@@ -143,16 +143,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err == nil {
 		hash = user.PasswordHash
 	}
-	s.hashing <- struct{}{}
-	valid := len(body.Password) <= maxPassword && checkPassword(body.Password, hash)
-	<-s.hashing
-	if !valid || err != nil {
+	if !s.passwordMatches(body.Password, hash) || err != nil {
 		return apiError{http.StatusUnauthorized, "bad_credentials"}
 	}
 	s.limiter.reset(ip)
+	return s.startSession(w, r, user)
+}
 
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user store.User) error {
 	token := rand.Text()
-	if err := s.store.CreateSession(r.Context(), user.ID, tokenHash(token), now.Add(sessionLength)); err != nil {
+	if err := s.store.CreateSession(r.Context(), user.ID, tokenHash(token), s.now().Add(sessionLength)); err != nil {
 		return err
 	}
 	setCookie(w, token, int(sessionLength.Seconds()))

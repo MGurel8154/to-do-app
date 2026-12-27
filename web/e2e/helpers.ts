@@ -33,7 +33,7 @@ export const test = base.extend({
     await page.goto('/')
     if (cookies.length === 0) {
       await page.getByLabel('E-posta').fill('test@example.com')
-      await page.getByLabel('Parola').fill('yalnızca test parolası')
+      await page.getByLabel('Parola', { exact: true }).fill('yalnızca test parolası')
       await page.getByRole('button', { name: 'Giriş yap' }).click()
       await page.locator('.month').waitFor()
       cookies = await page.context().cookies()

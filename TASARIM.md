@@ -4,7 +4,9 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 
 ## Ürün
 - Ana takvim ve to-do listesi bu uygulamadır. Apple/Google ile sürekli senkron yoktur.
-- Şimdilik tek hesap vardır, kayıt ekranı yoktur. Her kayıt baştan bir kullanıcıya bağlıdır; davetli kayıt sonra eklenir. Ortak takvim yoktur.
+- Hesap yalnızca davet koduyla açılır. Kodu sunucudaki ilk hesap (sahip) üretir; tek kullanımlıktır ve 7 gün geçerlidir. Hesaplar birbirini görmez, ortak takvim yoktur.
+- E-posta gönderilmez: adres doğrulanmaz, unutulan parolayı sunucuda `takvim passwd` yeniler.
+- Hesap en çok 20.000 öğe ve 200 kategori tutar.
 - Giriş e-posta ve parolayladır. Cihazlar uzun süre oturumda kalır. CLI ayrı ve iptal edilebilir bir anahtar kullanır.
 
 ## Öğeler
@@ -59,7 +61,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 2. VDS, yedekleme, iPhone, bildirimler (ilk sürüm burada tamamlanır)
 3. CLI ve MCP
 4. Çevrimdışı kuyruk
-5. Davetli kayıt
+5. Davetli kayıt (tamamlandı)
 
 ## Öğrenme
 `ogren/`, uygulamadan bağımsız bir yerel sitedir. Her aşamanın kodundan numaralı Go görevleri, ipuçları ve anlatımlı çözümler içerir.

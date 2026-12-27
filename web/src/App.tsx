@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AccountDialog, InviteDialog } from './account.tsx'
 import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
@@ -74,7 +75,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
-  const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'search' | 'trash' | null>(null)
+  const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'invites' | 'account' | 'search' | 'trash' | null>(null)
   const [hidden, setHidden] = useStored<string[]>('hidden', [])
   const [sidebar, setSidebar] = useStored('sidebar', true)
   const [reveal, setReveal] = useState<Entry | null>(null)
@@ -388,6 +389,16 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
               <Icon name="trash" size={16} />
               {tr.trash}
             </button>
+            {user.owner && (
+              <button type="button" onClick={() => setDialog('invites')}>
+                <Icon name="invite" size={16} />
+                {tr.invites.title}
+              </button>
+            )}
+            <button type="button" onClick={() => setDialog('account')}>
+              <Icon name="settings" size={16} />
+              {tr.accountSettings.title}
+            </button>
             <button type="button" onClick={() => void api.logout().then(onSignedOut, () => setToast({ text: tr.errors.offline, error: true }))}>
               <Icon name="exit" size={16} />
               {tr.signOut}
@@ -515,6 +526,8 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
       )}
       {dialog === 'categories' && <CategoryDialog categories={view.categories} planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'notifications' && <NotificationDialog planner={planner} onClose={() => setDialog(null)} />}
+      {dialog === 'invites' && <InviteDialog onClose={() => setDialog(null)} />}
+      {dialog === 'account' && <AccountDialog onClose={() => setDialog(null)} onDeleted={onSignedOut} />}
       {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
       {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}

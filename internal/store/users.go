@@ -11,6 +11,7 @@ type User struct {
 	ID           string
 	Email        string
 	PasswordHash string
+	Owner        bool // davet edebilir
 }
 
 type Category struct {
@@ -27,16 +28,20 @@ var presets = []Category{
 }
 
 func (s *Store) CreateUser(ctx context.Context, email, hash string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		id := NewID()
-		res, err := tx.ExecContext(ctx,
-			"INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
-			id, email, hash, time.Now().Unix())
-		if err := requireRow(res, err, ErrExists); err != nil {
-			return err
-		}
-		return addPresets(ctx, tx, id)
-	})
+	return s.tx(ctx, func(tx *sql.Tx) error { return createUser(ctx, tx, email, hash, time.Now()) })
+}
+
+// createUser hesabı hazır kategorileriyle açar. Sahip yoksa bu hesap sahip olur.
+func createUser(ctx context.Context, tx *sql.Tx, email, hash string, now time.Time) error {
+	id := NewID()
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO users (id, email, password_hash, created_at, owner)
+		SELECT ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM users WHERE owner = 1) WHERE true ON CONFLICT DO NOTHING`,
+		id, email, hash, now.Unix())
+	if err := requireRow(res, err, ErrExists); err != nil {
+		return err
+	}
+	return addPresets(ctx, tx, id)
 }
 
 func addPresets(ctx context.Context, tx *sql.Tx, userID string) error {
@@ -63,7 +68,7 @@ func (s *Store) SetPassword(ctx context.Context, email, hash string) error {
 
 func scanUser(row *sql.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash)
+	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -71,7 +76,7 @@ func scanUser(row *sql.Row) (User, error) {
 }
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, email, password_hash FROM users WHERE email = ?", email))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT id, email, password_hash, owner FROM users WHERE email = ?", email))
 }
 
 func (s *Store) CreateSession(ctx context.Context, userID string, tokenHash []byte, expires time.Time) error {
@@ -82,7 +87,7 @@ func (s *Store) CreateSession(ctx context.Context, userID string, tokenHash []by
 
 func (s *Store) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.email, u.password_hash FROM sessions s JOIN users u ON u.id = s.user_id
+		SELECT u.id, u.email, u.password_hash, u.owner FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now.Unix()))
 }
 
@@ -122,6 +127,9 @@ func (s *Store) LastCategory(ctx context.Context, userID string) (string, error)
 }
 
 func (s *Store) CreateCategory(ctx context.Context, userID, name, color string) (Category, error) {
+	if err := checkLimit(ctx, s.db, "categories", userID, 1, maxCategories); err != nil {
+		return Category{}, err
+	}
 	c := Category{ID: NewID(), Name: name, Color: color, Version: 1}
 	_, err := s.db.ExecContext(ctx, "INSERT INTO categories (id, user_id, name, color, version) VALUES (?, ?, ?, ?, 1)",
 		c.ID, userID, name, color)

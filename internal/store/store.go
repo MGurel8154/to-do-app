@@ -27,6 +27,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	func(_ *Store, tx *sql.Tx) error { return addPosition(tx) },
 	addPush,
 	addLastItem,
+	addInvites,
 }
 
 var (
@@ -114,6 +115,7 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time) error {
 			arg int64
 		}{
 			{"DELETE FROM sessions WHERE expires_at <= ?", now.Unix()},
+			{"DELETE FROM invites WHERE expires_at <= ?", now.Unix()},
 			{"DELETE FROM history WHERE created_at < ?", old},
 			{"DELETE FROM items WHERE deleted_at > 0 AND deleted_at < ?", old},
 		} {

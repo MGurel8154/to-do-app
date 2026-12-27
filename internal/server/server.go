@@ -60,6 +60,8 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api = apiError{http.StatusUnprocessableEntity, rule.Error()}
 	case errors.Is(err, store.ErrNotFound):
 		api = apiError{http.StatusNotFound, "not_found"}
+	case errors.Is(err, store.ErrTooMany):
+		api = apiError{http.StatusUnprocessableEntity, "too_many"}
 	case errors.Is(err, store.ErrConflict):
 		api = apiError{http.StatusConflict, "conflict"}
 	case r.Context().Err() != nil:
@@ -109,6 +111,7 @@ func newServer(st *store.Store, notifier *notify.Notifier, now func() time.Time)
 func (s *Server) routes(web fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/login", handler(s.login))
+	mux.Handle("POST /api/register", handler(s.register))
 	mux.Handle("POST /api/logout", handler(s.logout))
 	for pattern, h := range map[string]authed{
 		"GET /api/me":                         func(w http.ResponseWriter, _ *http.Request, u store.User) error { return respond(w, me(u)) },
@@ -131,6 +134,11 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		"GET /api/reminders":                  s.countReminders,
 		"DELETE /api/reminders":               s.clearReminders,
 		"POST /api/reminders/reset":           s.resetReminders,
+		"POST /api/password":                  s.changePassword,
+		"POST /api/account/delete":            s.deleteAccount,
+		"GET /api/invites":                    s.listInvites,
+		"POST /api/invites":                   s.createInvite,
+		"DELETE /api/invites/{id}":            s.deleteInvite,
 		"GET /api/push":                       s.pushKey,
 		"POST /api/push":                      s.subscribe,
 		"DELETE /api/push":                    s.unsubscribe,
@@ -169,7 +177,9 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func me(u store.User) map[string]string { return map[string]string{"email": u.Email} }
+func me(u store.User) map[string]any { return map[string]any{"email": u.Email, "owner": u.Owner} }
+
+func local(unix int64) string { return time.Unix(unix, 0).In(planner.Zone).Format(planner.LocalLayout) }
 
 func (s *Server) view(w http.ResponseWriter, r *http.Request, u store.User) error {
 	from, fromErr := time.ParseInLocation(planner.DateLayout, r.FormValue("from"), planner.Zone)
@@ -354,8 +364,7 @@ func (s *Server) trash(w http.ResponseWriter, r *http.Request, u store.User) err
 	}
 	rows := []row{}
 	for _, it := range items {
-		on := time.Unix(it.DeletedAt, 0).In(planner.Zone).Format(planner.LocalLayout)
-		rows = append(rows, row{it.ID, it.Title, it.Start, it.AllDay, it.Recurrence != nil, on})
+		rows = append(rows, row{it.ID, it.Title, it.Start, it.AllDay, it.Recurrence != nil, local(it.DeletedAt)})
 	}
 	return respond(w, rows)
 }

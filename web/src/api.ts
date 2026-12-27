@@ -36,7 +36,8 @@ export const colors: Color[] = ['red', 'amber', 'green', 'blue', 'violet', 'rose
 export type Category = { id: string; name: string; color: Color; version: number }
 export type View = { entries: Entry[]; today: Entry[]; categories: Category[]; lastCategoryId: string; lastReminders: Reminder[] }
 export type Trashed = { id: string; title: string; start: string; allDay: boolean; repeats: boolean; deletedOn: string }
-export type User = { email: string }
+export type User = { email: string; owner: boolean }
+export type Invite = { id: number; createdAt: string; expiresAt: string }
 export type Result = { undoId: number; versions: Record<string, number> }
 
 export type Patch = Partial<
@@ -85,6 +86,12 @@ type Target = { occurrence: string; scope: Scope; version: number }
 export const api = {
   me: () => call<User>('GET', '/me'),
   login: (email: string, password: string) => call<User>('POST', '/login', { email, password }),
+  register: (email: string, password: string, invite: string) => call<User>('POST', '/register', { email, password, invite }),
+  changePassword: (current: string, next: string) => call<void>('POST', '/password', { current, next }),
+  deleteAccount: (password: string) => call<void>('POST', '/account/delete', { password }),
+  invites: () => call<Invite[]>('GET', '/invites'),
+  createInvite: () => call<{ code: string }>('POST', '/invites'),
+  deleteInvite: (id: number) => call<void>('DELETE', `/invites/${id}`),
   logout: () => call<void>('POST', '/logout'),
   view: (from: string, to: string) => call<View>('GET', `/view?from=${from}&to=${to}`),
   create: (fields: Patch) => call<Result & { id: string }>('POST', '/items', fields),

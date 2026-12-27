@@ -431,7 +431,7 @@ dialog footer .danger { margin-right: auto; }
 .trash li small { color: var(--muted); }
 .trash li button { flex: none; }
 .choices { display: grid; gap: 6px; }
-.choices button { justify-content: flex-start; padding: 11px 14px; }
+.choices button { justify-content: flex-start; text-align: left; padding: 11px 14px; }
 .confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .confirm p { width: 100%; margin: 0; }
 .report ul { margin: 0; padding: 0; max-height: 220px; overflow: auto; list-style: none; }
@@ -444,9 +444,27 @@ dialog footer .danger { margin-right: auto; }
 .toast.error { background: var(--late); color: var(--on-late); }
 .toast button { background: none; border-color: currentColor; padding: 3px 10px; }
 .toast button:hover:not(:disabled) { background: rgb(128 128 128 / 0.35); }
-.login { display: grid; gap: 14px; width: min(360px, calc(100vw - 32px)); margin: 16vh auto 0; padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); animation: rise var(--slow) var(--ease); }
+.login { display: grid; gap: 14px; width: min(360px, calc(100vw - 32px)); margin: clamp(16px, 9vh, 110px) auto 24px; padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); animation: rise var(--slow) var(--ease); }
 .login h1 { margin: 0; font-size: 24px; }
 .login p { margin: 0; }
+.login > button, .login input, .account input { min-height: 44px; }
+.field { display: grid; gap: 4px; }
+.field label { font-weight: 600; }
+.field p { margin: 0; font-size: 13px; }
+.field-box { position: relative; display: grid; }
+.field-box input { padding: 9px 12px; }
+.field-box input[aria-invalid='true'] { border-color: var(--late); }
+.field-box .icon-button { position: absolute; right: 2px; top: 50%; translate: 0 -50%; border-color: transparent; background: none; }
+.field-box:has(.icon-button) input { padding-right: 46px; }
+.secret { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.secret button { flex: 1 0 auto; }
+.secret input { flex: 1 0 170px; min-width: 0; font-family: ui-monospace, monospace; }
+.account details { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.account details:last-of-type { border: 0; }
+.account summary { font-weight: 600; cursor: pointer; }
+.account details > form { margin-top: 12px; }
+.account details > form > button { justify-self: end; }
+.account p { margin: 0; }
 
 @media (max-width: 1180px) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 290px; grid-template-areas: 'bar bar' 'calendar tasks'; }
