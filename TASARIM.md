@@ -7,7 +7,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Hesap yalnızca davet koduyla açılır. Kodu sunucudaki ilk hesap (sahip) üretir; tek kullanımlıktır ve 7 gün geçerlidir. Hesaplar birbirini görmez, ortak takvim yoktur.
 - E-posta gönderilmez: adres doğrulanmaz, unutulan parolayı sunucuda `takvim passwd` yeniler.
 - Hesap en çok 20.000 öğe ve 200 kategori tutar.
-- Giriş e-posta ve parolayladır. Cihazlar uzun süre oturumda kalır. CLI ayrı ve iptal edilebilir bir anahtar kullanır.
+- Giriş e-posta ve parolayladır. Cihazlar uzun süre oturumda kalır. Terminal ve yapay zeka ayrı, iptal edilebilir erişim anahtarları kullanır.
 
 ## Öğeler
 - **Görev:** başlık, not, deadline, planlanan başlangıç ve süre, öncelik, renkli kategori, hatırlatmalar, alt görevler.
@@ -52,14 +52,15 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Sunucu, CLI ve MCP: Go. Web: React ve TypeScript, PWA. Veritabanı: SQLite.
 - Web, CLI ve MCP aynı API kurallarını kullanır.
 - Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.
-- Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. MCP girişi için OAuth öngörülür.
+- Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. Claude Code erişim anahtarıyla bağlanır; claude.ai ve telefon uygulaması için gereken OAuth girişi henüz yoktur.
+- Erişim anahtarı yalnızca takvimi okuyup değiştirebilir; hesap, parola, davet ve bildirim ayarları tarayıcı oturumu ister. Parola değişince anahtarlar iptal olur.
 - Çevrimdışı: önce salt okunur. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
 - Yedek: her gece sunucuda alınır, en yeni 30 yedek saklanır. Bilgisayara gönderilmez; sunucu kaybolursa yedekler de kaybolur.
 
 ## Aşamalar
 1. Takvim, görevler, tekrar, geri alma, giriş, en sonda `.ics` aktarımı
 2. VDS, yedekleme, iPhone, bildirimler (ilk sürüm burada tamamlanır)
-3. CLI ve MCP
+3. CLI ve MCP (OAuth dışında tamamlandı)
 4. Çevrimdışı kuyruk
 5. Davetli kayıt (tamamlandı)
 

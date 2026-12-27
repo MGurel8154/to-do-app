@@ -156,6 +156,7 @@ func (s *Server) routes(web fs.FS) http.Handler {
 	mux.Handle("/api/", handler(func(http.ResponseWriter, *http.Request) error {
 		return apiError{http.StatusNotFound, "not_found"}
 	}))
+	mux.Handle("/mcp", s.mcpHandler())
 	mux.Handle("/", staticFiles(web))
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }

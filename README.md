@@ -26,6 +26,16 @@ takvim geri                                     # son değişikliği geri alır
 
 Bütün komutlar için seçeneksiz `takvim` yaz.
 
+## Yapay zekadan kullanım (MCP)
+Takvim, `/mcp` adresinde bir MCP sunucusudur. Aynı yerden bir erişim anahtarı üretip Claude Code'a ekle:
+
+```sh
+claude mcp add --scope user --transport http takvim https://takvim.example.com/mcp \
+  --header "Authorization: Bearer takvim_..."
+```
+
+Listeleme, arama, ekleme, düzenleme, tamamlama, silme ve geri alma araçları vardır.
+
 ## Geliştirme
 `./takvim serve` açıkken `cd web && npm run dev` arayüzü anında yenilenen biçimde `http://localhost:5173` adresinde açar.
 
