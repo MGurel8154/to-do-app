@@ -35,6 +35,8 @@ claude mcp add --scope user --transport http takvim https://takvim.example.com/m
 
 Sonra `/mcp` yazıp takvim'i seç ve giriş yap. Tarayıcı açılamayan yerde Hesap ayarları > Erişim anahtarları'ndan üretilen anahtar da olur: `--header "Authorization: Bearer takvim_..."`. Verilen izinler Hesap ayarları > Bağlı uygulamalar'dan kesilir.
 
+Yapay zekanın öğeleri nasıl göstereceği `internal/server/mcp.go` içindeki `mcpInstructions` metninde yazar.
+
 Listeleme, arama, ekleme, düzenleme, tamamlama, silme ve geri alma araçları vardır.
 
 ## Sunucuya kurma

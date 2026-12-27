@@ -45,6 +45,16 @@ func TestMCP(t *testing.T) {
 	if err != nil || len(tools.Tools) != 7 {
 		t.Fatalf("%+v %v", tools, err)
 	}
+	// Gösterim düzeni hem talimatta hem listeleyen araçların açıklamasında istemciye ulaşır.
+	if text := session.InitializeResult().Instructions; !strings.Contains(text, "kendi satırında") {
+		t.Fatal(text)
+	}
+	for _, tool := range tools.Tools {
+		lists := tool.Name == "list_items" || tool.Name == "search_items"
+		if strings.Contains(tool.Description, mcpLayout) != lists {
+			t.Fatal(tool.Name, tool.Description)
+		}
+	}
 
 	// call aracı çağırır; araç hata verdiyse metnini döndürür.
 	call := func(name, args string, out any) string {

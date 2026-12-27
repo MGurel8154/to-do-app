@@ -21,7 +21,20 @@ const mcpInstructions = `Kullanıcının kişisel takvimi ve yapılacaklar liste
 Bütün saatler Türkiye saatidir (UTC+3) ve YYYY-MM-DDTHH:MM biçimindedir.
 Görev (task) tamamlanabilir; etkinlik (event) tamamlanmaz. start boşsa görev saatsizdir.
 Tekrarlanan öğenin her günü id ve occurrence ile belirlenir; değiştirirken scope da gerekir.
-Değiştiren her araç undoId döndürür; yanlış bir işlem undo aracıyla geri alınır.`
+Değiştiren her araç undoId döndürür; yanlış bir işlem undo aracıyla geri alınır.
+
+Öğeleri kullanıcıya gösterirken bu düzen kullanılır:
+- Her öğe kendi satırında, "- " ile başlar. Birden çok öğe tek cümlede sayılmaz.
+- Her gün ayrı bölümdür; başlığı gün ve öğe sayısıdır: "Bugün (28 Aralık Pazartesi), 3 öğe:"
+- Saatli öğe "14:00–15:00 Diş hekimi" diye yazılır ve saate göre sıralanır; tüm gün öğeleri önce gelir.
+- Gecikenler (overdue) ve saatsiz görevler ayrı bölümlerdir. Gecikende önce tarih yazılır: "- 25 Aralık: Rapor"
+- Boş bölüm yazılmaz. Tamamlananlar yalnızca sorulursa gösterilir.
+- Tarih "28 Aralık" biçimindedir; id, occurrence ve undoId kullanıcıya gösterilmez.
+- Listeden sonra en çok bir kısa cümle eklenir.
+- Ekleme veya değişiklikten sonra tek satır yeter: "Eklendi: 2 Ocak Cumartesi 14:00–15:00 Diş hekimi"`
+
+// mcpLayout düzenin özetidir. Sunucu talimatını yapay zekaya iletmeyen uygulama olabilir; araç açıklaması ise hep görünür.
+const mcpLayout = ` Kullanıcıya gün gün bölümlerle, her öğe "- " ile ayrı satırda gösterilir; gecikenler ayrı bölümdedir.`
 
 // mcpHandler yapay zekanın takvime eriştiği MCP uç noktasıdır. Yalnızca erişim anahtarı ve OAuth erişim kodu kabul edilir:
 // tarayıcı çerezi geçerli olsaydı başka bir site kullanıcının adına istek atmayı deneyebilirdi.
@@ -116,7 +129,7 @@ func (s *Server) mcpServer(u store.User) *mcp.Server {
 	no := false
 	writes, deletes := &mcp.ToolAnnotations{DestructiveHint: &no}, &mcp.ToolAnnotations{}
 
-	addTool(server, "list_items", "Verilen günlerdeki öğeleri, gecikenleri ve saatsiz görevleri verir. En çok 62 gün.", reads,
+	addTool(server, "list_items", "Verilen günlerdeki öğeleri, gecikenleri ve saatsiz görevleri verir. En çok 62 gün."+mcpLayout, reads,
 		func(ctx context.Context, in struct {
 			From string `json:"from" jsonschema:"ilk gün, YYYY-MM-DD"`
 			To   string `json:"to" jsonschema:"son gün (dahil), YYYY-MM-DD"`
@@ -133,7 +146,7 @@ func (s *Server) mcpServer(u store.User) *mcp.Server {
 			}
 			return s.mcpEntries(ctx, u, planner.Entries(items, from, to, s.now()))
 		})
-	addTool(server, "search_items", "Bütün takvimde başlık, not ve alt görevlerde arar.", reads,
+	addTool(server, "search_items", "Bütün takvimde başlık, not ve alt görevlerde arar."+mcpLayout, reads,
 		func(ctx context.Context, in struct {
 			Query string `json:"query"`
 		}) (mcpList, error) {
