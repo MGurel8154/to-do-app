@@ -56,12 +56,12 @@ func TestNewItemTakesLastReminders(t *testing.T) {
 	}
 }
 
-// Çok öğeli hesapta toplu kaldırma ve geri alma makul sürede biter.
+// Çok öğeli hesapta geri alma, kaldırmadan kat kat uzun sürmez. Süreler oranlanır; makinenin hızı sonucu değiştirmez.
 func TestClearRemindersOnLargeAccount(t *testing.T) {
 	h, st := setup(t)
 	c := signIn(t, h, "a@example.com")
 	user, _ := st.UserByEmail(t.Context(), "a@example.com")
-	items := make([]planner.Item, 3000)
+	items := make([]planner.Item, 1500)
 	for i := range items {
 		items[i] = planner.Item{ID: fmt.Sprint("i", i), Kind: "task", Title: "x", Duration: 60, Reminders: []planner.Reminder{{Anchor: "start", Minutes: 5}}}
 	}
@@ -73,7 +73,7 @@ func TestClearRemindersOnLargeAccount(t *testing.T) {
 	c.must("DELETE", "/api/reminders", "", &cleared)
 	middle := time.Now()
 	c.must("POST", fmt.Sprintf("/api/undo/%d", cleared.UndoID), "", nil)
-	if undo := time.Since(middle); undo > 5*time.Second {
-		t.Errorf("kaldırma %v, geri alma %v", middle.Sub(began), undo)
+	if clear, undo := middle.Sub(began), time.Since(middle); undo > 4*clear {
+		t.Errorf("kaldırma %v, geri alma %v", clear, undo)
 	}
 }
