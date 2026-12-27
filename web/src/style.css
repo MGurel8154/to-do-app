@@ -110,8 +110,9 @@ kbd { font: inherit; font-size: 12px; }
 .menu > div button:hover { background: var(--subtle); }
 .tabs { display: none; }
 
-.sidebar-toggle { position: relative; }
-.sidebar-toggle i { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
+.sidebar-toggle, .filter-button { position: relative; }
+.filter-button { display: none; }
+:is(.sidebar-toggle, .filter-button) i { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
 /* Genişlik sabit, sağa yaslı: sütun daralırken içerik sıkışmaz, ekranın solundan çıkar. */
 .sidebar { grid-area: side; justify-self: end; width: 208px; overflow: auto; padding: 4px; transition: opacity var(--slow), visibility var(--slow); }
 @media (min-width: 1181px) {
@@ -120,7 +121,7 @@ kbd { font: inherit; font-size: 12px; }
   .sidebar-closed .calendar-pane { margin-left: -12px; } /* kapalı sütunun boşluğu */
 }
 .sidebar h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px; padding-left: 8px; font-size: 14px; }
-.sidebar ul { margin: 0; padding: 0; list-style: none; }
+.category-list { margin: 0; padding: 0; list-style: none; }
 .category-toggle { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px; border-radius: 8px; cursor: pointer; transition: background-color var(--fast); }
 .category-toggle:hover { background: var(--subtle); }
 .category-toggle input { position: absolute; opacity: 0; pointer-events: none; }
@@ -483,14 +484,18 @@ dialog footer .danger { margin-right: auto; }
 @media (max-width: 1180px) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 290px; grid-template-areas: 'bar bar' 'calendar tasks'; }
   .sidebar, .sidebar-toggle, .menu .email { display: none; }
+  .filter-button { display: inline-flex; }
+  .filter .category-toggle, .filter .add-category { min-height: 44px; }
   .menu > div p { display: block; }
 }
 @media (max-width: 760px) {
   input, select, textarea, .quick-add > input { font-size: 16px; } /* iOS daha küçük yazıda sayfayı yakınlaştırır ve öyle bırakır */
   .app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: 'bar' 'main' 'tabs'; padding: env(safe-area-inset-top) 0 0; }
   .toolbar { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
-  .toolbar h1 { order: -1; flex: 1 0 calc(100% - 190px); min-width: 0; font-size: 17px; }
-  .toolbar .history, .toolbar .menu, .toolbar .search-button { order: -1; }
+  .toolbar h1 { order: -1; flex: 1 0 calc(100% - 236px); min-width: 0; font-size: 17px; }
+  .toolbar h1 span { display: none; } /* günün adı hemen altta, sütun başlığında yazar */
+  .toolbar :is(.history, .menu, .search-button, .filter-button) { order: -1; }
+  .filter-button { border-color: transparent; background: none; }
   .search-button { min-width: 40px; min-height: 40px; background: none; }
   .search-button kbd { display: none; }
   .toolbar .spacer { display: none; }
@@ -552,6 +557,8 @@ dialog footer .danger { margin-right: auto; }
   .toast-area { inset: auto 12px calc(env(safe-area-inset-bottom) + 72px) 12px; }
   dialog { padding: 16px; }
 }
+/* En dar telefonlarda da üst çubuk iki satırda kalır. */
+@media (max-width: 385px) { .toolbar .segmented span { padding-inline: 8px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }
 }

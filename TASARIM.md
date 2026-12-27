@@ -22,7 +22,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 ## Takvim
 - Her cihazda ay görünümü varsayılandır; hafta ve gün yalnızca üstteki seçiciden açılır.
 - Ay görünümünde güne tek tık bir şey yapmaz, çift tık yeni görev açar. Öğe başka güne sürüklenince saati değişmez; listeden bırakılan saatsiz görev tüm gün olur. Ctrl+V farenin üzerindeki güne yapıştırır.
-- Solda kategoriler (tıklayınca gizlenir), sağda görev ekleme ile açılır kapanır Gecikenler ve Saatsiz listeleri durur. Sağ üstte hesabın e-postası yazar.
+- Solda kategoriler (tıklayınca gizlenir; panelin sığmadığı dar ekranda üstteki süzgeç düğmesiyle açılır; tercih cihaza özgüdür), sağda görev ekleme ile açılır kapanır Gecikenler ve Saatsiz listeleri durur. Sağ üstte hesabın e-postası yazar.
 - Sağdaki Bugün listesi, takvimde hangi dönem açık olursa olsun bugünün planını gösterir ve sıradaki işi vurgular. Yarın listesi de böyledir. Gecikmiş görev bu ikisinde değil, Gecikenler'de durur. Tümü listesi bitmemiş her şeyi tarih sırasıyla verir (seri bir kez); kapalı başlar ve yalnızca açıkken istenir.
 - Saatsiz görevlerin sırası elle verilir (sürükleme, telefonda basılı tutma, klavyede Alt+ok). Öncelik bu sırayı değiştirmez; yeni görev en alta eklenir.
 - Hafta ve gün görünümünde boş yerde fareyle sürüklemek o aralıkla yeni öğe açar.

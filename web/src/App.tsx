@@ -16,7 +16,7 @@ import { NotificationDialog } from './Notifications.tsx'
 import { clearSnapshot, loadSnapshot } from './offline.ts'
 import { installWorker, resumePush } from './push.ts'
 import { SearchDialog } from './Search.tsx'
-import { Sidebar } from './Sidebar.tsx'
+import { FilterDialog, Sidebar } from './Sidebar.tsx'
 import { useStored } from './stored.ts'
 import { TaskList } from './TaskList.tsx'
 import { clock, DAY, formatDay, fromDay, fromMinutes, minuteOfDay, monday, nowLocal, toDay, toMinutes, weekday } from './time.ts'
@@ -88,7 +88,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [question, setQuestion] = useState<Question | null>(null)
-  const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'invites' | 'account' | 'search' | 'trash' | null>(null)
+  const [dialog, setDialog] = useState<'categories' | 'import' | 'notifications' | 'invites' | 'account' | 'search' | 'trash' | 'filter' | null>(null)
   const [hidden, setHidden] = useStored<string[]>('hidden', [])
   const [sidebar, setSidebar] = useStored('sidebar', true)
   const [allOpen, setAllOpen] = useStored('section.all', false)
@@ -134,7 +134,8 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const entries = view.entries.filter(visible)
   // Silinmiş kategorilerin kimlikleri `hidden` içinde kalabilir; onlar sayılmaz.
   const hiddenCount = hidden.filter((id) => id === '' || known.has(id)).length
-  const hiddenNote = !sidebar && hiddenCount > 0 ? ` (${tr.hiddenCategories(hiddenCount)})` : ''
+  const hiddenNote = hiddenCount > 0 ? ` (${tr.hiddenCategories(hiddenCount)})` : ''
+  const sidebarNote = sidebar ? '' : hiddenNote
   const lastCategoryId = categoryOf(view.lastCategoryId)
 
   const selected = selection?.type === 'entry' ? entries.find((e) => entryKey(e) === selection.key) : undefined
@@ -329,7 +330,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const heading =
     mode !== 'day'
       ? formatDay(mode === 'month' ? month.from : firstDay + 3, tr.locale, { month: 'long', year: 'numeric' })
-      : formatDay(anchor, tr.locale, { day: 'numeric', month: 'long', weekday: 'long' })
+      : formatDay(anchor, tr.locale, { day: 'numeric', month: 'long' })
 
   return (
     <div className={`app tab-${tab} ${sidebar ? '' : 'sidebar-closed'}`}>
@@ -337,14 +338,14 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         <button
           type="button"
           className="icon-button sidebar-toggle"
-          aria-label={tr.sidebar + hiddenNote}
+          aria-label={tr.sidebar + sidebarNote}
           aria-expanded={sidebar}
           aria-controls="sidebar"
-          title={(sidebar ? tr.hideSidebar : tr.showSidebar) + hiddenNote}
+          title={(sidebar ? tr.hideSidebar : tr.showSidebar) + sidebarNote}
           onClick={() => setSidebar(!sidebar)}
         >
           <Icon name="sidebar" />
-          {hiddenNote && <i />}
+          {sidebarNote && <i />}
         </button>
         <div className="group">
           <button type="button" className="icon-button" aria-label={tr.previous} title={tr.previous} onClick={() => move(-1)}>
@@ -357,7 +358,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             <Icon name="right" />
           </button>
         </div>
-        <h1>{heading}</h1>
+        <h1>
+          {heading}
+          {mode === 'day' && <span> {formatDay(anchor, tr.locale, { weekday: 'long' })}</span>}
+        </h1>
         <span className="spacer" />
         <div className="segmented" style={{ ['--at' as string]: (['month', 'week', 'day'] as string[]).indexOf(mode), ['--count' as string]: 3 }}>
           {(['month', 'week', 'day'] as const).map((m) => (
@@ -367,6 +371,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             </label>
           ))}
         </div>
+        <button type="button" className="icon-button filter-button" aria-label={tr.shownCategories + hiddenNote} title={tr.shownCategories + hiddenNote} onClick={() => setDialog('filter')}>
+          <Icon name="filter" />
+          {hiddenNote && <i />}
+        </button>
         <button type="button" className="search-button" title={`${tr.search} (Ctrl+K)`} aria-label={tr.search} onClick={() => setDialog('search')}>
           <Icon name="search" />
           <kbd>Ctrl K</kbd>
@@ -564,6 +572,9 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
       {dialog === 'invites' && <InviteDialog onClose={() => setDialog(null)} />}
       {dialog === 'account' && <AccountDialog onClose={() => setDialog(null)} onDeleted={onSignedOut} />}
       {dialog === 'search' && <SearchDialog categories={view.categories} onPick={show} onClose={() => setDialog(null)} />}
+      {dialog === 'filter' && (
+        <FilterDialog categories={view.categories} entries={view.entries} hidden={hidden} onHide={setHidden} onManage={() => setDialog('categories')} onClose={() => setDialog(null)} />
+      )}
       {dialog === 'trash' && <TrashDialog planner={planner} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog planner={planner} onClose={() => setDialog(null)} />}
       {question && <ScopeDialog deleting={question.deleting} allowThis={question.allowThis} onPick={answer} onClose={() => answer(null)} />}

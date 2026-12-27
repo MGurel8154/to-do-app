@@ -111,6 +111,7 @@ export const tr = {
   noCategory: 'Kategorisiz',
   categories: 'Kategoriler',
   sidebar: 'Kategori paneli',
+  shownCategories: 'Gösterilecek kategoriler',
   showSidebar: 'Kategori panelini aç',
   hideSidebar: 'Kategori panelini kapat',
   hiddenCategories: (n: number) => `${n} kategori gizli`,

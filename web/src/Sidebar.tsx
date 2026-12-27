@@ -1,5 +1,6 @@
 import type { Category, Entry } from './api.ts'
 import { Icon } from './Icon.tsx'
+import { Modal } from './Modal.tsx'
 import { tr } from './tr.ts'
 
 type Props = {
@@ -10,19 +11,37 @@ type Props = {
   onManage: () => void
 }
 
-/** Kategoriler ve takvimde görünüp görünmeyecekleri. Boş kimlik kategorisiz öğelerdir. */
-export function Sidebar({ categories, entries, hidden, onHide, onManage }: Props) {
-  const rows = [...categories, { id: '', name: tr.noCategory, color: 'gray' as const }]
-  const known = new Set(categories.map((c) => c.id))
+/** Bilgisayarda solda duran kategori paneli. */
+export function Sidebar(props: Props) {
   return (
     <aside id="sidebar" className="sidebar" aria-label={tr.categories}>
       <h2>
         {tr.categories}
-        <button type="button" className="icon-button" aria-label={tr.manage} title={tr.manage} onClick={onManage}>
+        <button type="button" className="icon-button" aria-label={tr.manage} title={tr.manage} onClick={props.onManage}>
           <Icon name="pencil" size={16} />
         </button>
       </h2>
-      <ul>
+      <CategoryList {...props} />
+    </aside>
+  )
+}
+
+/** Aynı liste, panelin sığmadığı dar ekranda pencerede açılır. */
+export function FilterDialog({ onClose, ...props }: Props & { onClose: () => void }) {
+  return (
+    <Modal title={tr.shownCategories} className="small filter" onClose={onClose}>
+      <CategoryList {...props} />
+    </Modal>
+  )
+}
+
+/** Kategoriler ve takvimde görünüp görünmeyecekleri. Boş kimlik kategorisiz öğelerdir. */
+function CategoryList({ categories, entries, hidden, onHide, onManage }: Props) {
+  const rows = [...categories, { id: '', name: tr.noCategory, color: 'gray' as const }]
+  const known = new Set(categories.map((c) => c.id))
+  return (
+    <>
+      <ul className="category-list">
         {rows.map((c) => {
           const visible = !hidden.includes(c.id)
           const open = entries.filter((e) => e.kind === 'task' && !e.done && (known.has(e.categoryId) ? e.categoryId : '') === c.id)
@@ -49,6 +68,6 @@ export function Sidebar({ categories, entries, hidden, onHide, onManage }: Props
         <Icon name="plus" size={16} />
         {tr.categoryAdd}
       </button>
-    </aside>
+    </>
   )
 }
