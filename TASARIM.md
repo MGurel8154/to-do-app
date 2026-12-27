@@ -52,7 +52,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Sunucu, CLI ve MCP: Go. Web: React ve TypeScript, PWA. Veritabanı: SQLite.
 - Web, CLI ve MCP aynı API kurallarını kullanır.
 - Yayın: domain üzerinden herkese açık HTTPS. Tailscale yalnızca sunucu yönetimi (SSH) içindir.
-- Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. Claude Code erişim anahtarıyla bağlanır; claude.ai ve telefon uygulaması için gereken OAuth girişi henüz yoktur.
+- Yapay zeka uygulamanın içinde değildir. Claude veya Gemini, MCP ile öğeleri okur, ekler, düzenler ve siler. Uygulamalar OAuth ile bağlanır: kendilerini kaydettirir, kullanıcı sitede izin verir (izin ekranı dönüş adresini gösterir). Verilen erişim yalnızca MCP'de geçerlidir, bir saatte bir yenilenir, parola değişince veya Bağlı uygulamalar'dan kesilir. Erişim anahtarı da kabul edilir.
 - Erişim anahtarı yalnızca takvimi okuyup değiştirebilir; hesap, parola, davet ve bildirim ayarları tarayıcı oturumu ister. Parola değişince anahtarlar iptal olur.
 - Çevrimdışı: şimdilik salt okunur. Cihaz son 14 ve sonraki 48 günün kopyasını tutar, çıkış yapınca siler. Sonra ekleme, tamamlama ve taşıma için kuyruk gelir; aynı öğede son yazılan kazanır.
 - Yedek: her gece sunucuda alınır, en yeni 30 yedek saklanır. Bilgisayara gönderilmez; sunucu kaybolursa yedekler de kaybolur.
@@ -60,7 +60,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 ## Aşamalar
 1. Takvim, görevler, tekrar, geri alma, giriş, en sonda `.ics` aktarımı
 2. VDS, yedekleme, iPhone, bildirimler (ilk sürüm burada tamamlanır)
-3. CLI ve MCP (OAuth dışında tamamlandı)
+3. CLI ve MCP (tamamlandı)
 4. Çevrimdışı kuyruk
 5. Davetli kayıt (tamamlandı)
 

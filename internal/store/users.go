@@ -54,14 +54,14 @@ func addPresets(ctx context.Context, tx *sql.Tx, userID string) error {
 	return nil
 }
 
-// SetPassword parolayı değiştirir, açık bütün oturumları kapatır ve erişim anahtarlarını iptal eder.
+// SetPassword parolayı değiştirir, açık bütün oturumları kapatır erişim anahtarlarını ve bağlı uygulamaları iptal eder.
 func (s *Store) SetPassword(ctx context.Context, email, hash string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE email = ?", hash, email)
 		if err := requireRow(res, err, ErrNotFound); err != nil {
 			return err
 		}
-		for _, table := range []string{"sessions", "api_keys"} {
+		for _, table := range []string{"sessions", "api_keys", "oauth_grants"} {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE user_id = (SELECT id FROM users WHERE email = ?)", email); err != nil {
 				return err
 			}

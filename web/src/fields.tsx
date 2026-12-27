@@ -35,7 +35,7 @@ export function Field({ label, hint, error, type, ...input }: FieldProps) {
   )
 }
 
-/** Bir kez gösterilen kod: tıklayınca seçilir, düğmeyle kopyalanır. */
+/** Kopyalanacak kod veya adres: tıklayınca seçilir, düğmeyle kopyalanır. */
 export function Secret({ label, value, copy = value, copyLabel = tr.copy }: { label: string; value: string; copy?: string; copyLabel?: string }) {
   const [copied, setCopied] = useState(false)
   const input = useRef<HTMLInputElement>(null)

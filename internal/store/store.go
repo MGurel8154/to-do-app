@@ -29,6 +29,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	addLastItem,
 	addInvites,
 	addKeys,
+	addOAuth,
 }
 
 var (
@@ -117,6 +118,11 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time) error {
 		}{
 			{"DELETE FROM sessions WHERE expires_at <= ?", now.Unix()},
 			{"DELETE FROM invites WHERE expires_at <= ?", now.Unix()},
+			{"DELETE FROM oauth_tokens WHERE expires_at <= ?", now.Unix()},
+			{"DELETE FROM oauth_grants WHERE redeemed = 0 AND code_expires <= ?", now.Unix()},
+			// Yenileme kodu kalmayan izin bir daha kullanılamaz.
+			{"DELETE FROM oauth_grants WHERE redeemed = 1 AND created_at <= ? AND id NOT IN (SELECT grant_id FROM oauth_tokens WHERE refresh = 1)", now.Unix()},
+			{"DELETE FROM oauth_clients WHERE created_at < ? AND id NOT IN (SELECT client_id FROM oauth_grants)", old},
 			{"DELETE FROM history WHERE created_at < ?", old},
 			{"DELETE FROM items WHERE deleted_at > 0 AND deleted_at < ?", old},
 		} {

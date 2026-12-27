@@ -4,6 +4,7 @@ import { Actions } from './Actions.tsx'
 import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
+import { Consent } from './Consent.tsx'
 import { changedFields, copyFields, toFields, type Draft } from './draft.ts'
 import { Editor } from './Editor.tsx'
 import { Icon } from './Icon.tsx'
@@ -46,6 +47,7 @@ export function App() {
   if (error) return <p className="fatal">{error}</p>
   if (user === undefined) return null
   if (user === null) return <Login onSignedIn={setUser} />
+  if (location.pathname === '/oauth/authorize') return <Consent user={user} onSignedOut={signOut} />
   return <Main user={user} onSignedOut={signOut} />
 }
 

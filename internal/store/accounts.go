@@ -75,8 +75,8 @@ func (s *Store) Register(ctx context.Context, email, passwordHash string, codeHa
 	})
 }
 
-// ChangePassword parolayı değiştirir, keep dışındaki bütün oturumları kapatır ve erişim anahtarlarını iptal eder:
-// hesabı ele geçiren biri kendine anahtar bırakmış olabilir.
+// ChangePassword parolayı değiştirir, keep dışındaki bütün oturumları kapatır, erişim anahtarlarını ve
+// bağlı uygulamaları iptal eder: hesabı ele geçiren biri kendine giriş bırakmış olabilir.
 func (s *Store) ChangePassword(ctx context.Context, userID, passwordHash string, keep []byte) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ? WHERE id = ?", passwordHash, userID)
@@ -86,7 +86,10 @@ func (s *Store) ChangePassword(ctx context.Context, userID, passwordHash string,
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", userID, keep); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM api_keys WHERE user_id = ?", userID)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM api_keys WHERE user_id = ?", userID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM oauth_grants WHERE user_id = ?", userID)
 		return err
 	})
 }

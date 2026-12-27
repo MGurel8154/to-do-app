@@ -138,18 +138,22 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		mux.Handle(pattern, s.auth(h))
 	}
 	for pattern, h := range map[string]authed{
-		"POST /api/password":       s.changePassword,
-		"POST /api/account/delete": s.deleteAccount,
-		"GET /api/invites":         s.listInvites,
-		"POST /api/invites":        s.createInvite,
-		"DELETE /api/invites/{id}": s.deleteInvite,
-		"GET /api/push":            s.pushKey,
-		"POST /api/push":           s.subscribe,
-		"DELETE /api/push":         s.unsubscribe,
-		"POST /api/push/test":      s.testPush,
-		"GET /api/keys":            s.listKeys,
-		"POST /api/keys":           s.createKey,
-		"DELETE /api/keys/{id}":    s.deleteKey,
+		"POST /api/password":           s.changePassword,
+		"POST /api/account/delete":     s.deleteAccount,
+		"GET /api/invites":             s.listInvites,
+		"POST /api/invites":            s.createInvite,
+		"DELETE /api/invites/{id}":     s.deleteInvite,
+		"GET /api/push":                s.pushKey,
+		"POST /api/push":               s.subscribe,
+		"DELETE /api/push":             s.unsubscribe,
+		"POST /api/push/test":          s.testPush,
+		"GET /api/keys":                s.listKeys,
+		"POST /api/keys":               s.createKey,
+		"DELETE /api/keys/{id}":        s.deleteKey,
+		"GET /api/authorize":           s.authorizeInfo,
+		"POST /api/authorize":          s.authorize,
+		"GET /api/connections":         s.listConnections,
+		"DELETE /api/connections/{id}": s.deleteConnection,
 	} {
 		mux.Handle(pattern, s.session(h))
 	}
@@ -157,7 +161,18 @@ func (s *Server) routes(web fs.FS) http.Handler {
 		return apiError{http.StatusNotFound, "not_found"}
 	}))
 	mux.Handle("/mcp", s.mcpHandler())
-	mux.Handle("/", staticFiles(web))
+	mux.Handle("GET "+resourcePath, handler(s.resourceMetadata))
+	mux.Handle("GET "+resourcePath+"/mcp", handler(s.resourceMetadata))
+	mux.Handle("GET /.well-known/oauth-authorization-server", handler(s.authServerMetadata))
+	mux.Handle("POST /oauth/register", oauthHandler(s.registerClient))
+	mux.Handle("POST /oauth/token", oauthHandler(s.token))
+	files := staticFiles(web)
+	// İzin ekranı da aynı sayfadır; hangisinin açılacağına arayüz adrese bakarak karar verir.
+	mux.HandleFunc("GET /oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/"
+		files.ServeHTTP(w, r)
+	})
+	mux.Handle("/", files)
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
 

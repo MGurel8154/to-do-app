@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type AccessKey, type Invite } from './api.ts'
+import { api, type AccessKey, type Connection, type Invite } from './api.ts'
 import { codeOf, Field, Secret } from './fields.tsx'
 import { Icon } from './Icon.tsx'
 import { Modal } from './Modal.tsx'
@@ -75,6 +75,7 @@ export function AccountDialog({ onClose, onDeleted }: { onClose: () => void; onD
   return (
     <Modal title={tr.accountSettings.title} className="small account trash" onClose={onClose}>
       <PasswordForm />
+      <ConnectionList />
       <KeyForm />
       <DeleteForm onDeleted={onDeleted} />
     </Modal>
@@ -120,6 +121,49 @@ function PasswordForm() {
           {tr.accountSettings.password}
         </button>
       </form>
+    </details>
+  )
+}
+
+function ConnectionList() {
+  const [apps, setApps] = useState<Connection[]>([])
+  const [error, setError] = useState('')
+  const load = () => api.connections().then(setApps, (e: unknown) => setError(errorText(codeOf(e))))
+  useEffect(() => void load(), [])
+
+  return (
+    <details onToggle={() => void load()}>
+      <summary>{tr.accountSettings.apps}</summary>
+      <p className="hint">{tr.accountSettings.appsNote}</p>
+      <Secret label={tr.accountSettings.appsAddress} value={`${location.origin}/mcp`} />
+      {error && (
+        <p className="late" role="alert">
+          {error}
+        </p>
+      )}
+      <ul>
+        {apps.map((c) => (
+          <li key={c.id}>
+            <div>
+              <strong>{c.name || c.host}</strong>
+              <small>
+                {c.host} · {c.usedAt ? tr.accountSettings.keyUsed(day(c.usedAt)) : tr.accountSettings.keyUnused}
+              </small>
+            </div>
+            <button
+              type="button"
+              className="danger"
+              aria-label={`${c.name || c.host}: ${tr.accountSettings.appRevoke}`}
+              onClick={() => {
+                setError('')
+                void api.disconnect(c.id).then(load, (e: unknown) => setError(errorText(codeOf(e))))
+              }}
+            >
+              {tr.accountSettings.appRevoke}
+            </button>
+          </li>
+        ))}
+      </ul>
     </details>
   )
 }

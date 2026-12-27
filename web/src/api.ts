@@ -38,6 +38,10 @@ export type View = { entries: Entry[]; today: Entry[]; categories: Category[]; l
 export type Trashed = { id: string; title: string; start: string; allDay: boolean; repeats: boolean; deletedOn: string }
 export type User = { email: string; owner: boolean }
 export type AccessKey = { id: number; name: string; createdAt: string; usedAt: string }
+/** Takvime bağlanmış uygulama (ör. Claude, ChatGPT). */
+export type Connection = { id: number; name: string; host: string; usedAt: string }
+/** İzin isteyen uygulama. redirect varsa istek geçersizdir ve uygulamaya geri dönülür. */
+export type AppRequest = { name: string; host: string; local: boolean; redirect?: string }
 export type Invite = { id: number; createdAt: string; expiresAt: string }
 export type Result = { undoId: number; versions: Record<string, number> }
 
@@ -94,6 +98,10 @@ export const api = {
   keys: () => call<AccessKey[]>('GET', '/keys'),
   createKey: (name: string) => call<{ key: string }>('POST', '/keys', { name }),
   deleteKey: (id: number) => call<void>('DELETE', `/keys/${id}`),
+  connections: () => call<Connection[]>('GET', '/connections'),
+  disconnect: (id: number) => call<void>('DELETE', `/connections/${id}`),
+  appRequest: (query: string) => call<AppRequest>('GET', `/authorize${query}`),
+  answerApp: (query: string, allow: boolean) => call<{ redirect: string }>('POST', `/authorize${query}`, { allow }),
   invites: () => call<Invite[]>('GET', '/invites'),
   createInvite: () => call<{ code: string }>('POST', '/invites'),
   deleteInvite: (id: number) => call<void>('DELETE', `/invites/${id}`),

@@ -23,7 +23,7 @@ Görev (task) tamamlanabilir; etkinlik (event) tamamlanmaz. start boşsa görev 
 Tekrarlanan öğenin her günü id ve occurrence ile belirlenir; değiştirirken scope da gerekir.
 Değiştiren her araç undoId döndürür; yanlış bir işlem undo aracıyla geri alınır.`
 
-// mcpHandler yapay zekanın takvime eriştiği MCP uç noktasıdır. Yalnızca erişim anahtarı kabul edilir:
+// mcpHandler yapay zekanın takvime eriştiği MCP uç noktasıdır. Yalnızca erişim anahtarı ve OAuth erişim kodu kabul edilir:
 // tarayıcı çerezi geçerli olsaydı başka bir site kullanıcının adına istek atmayı deneyebilirdi.
 func (s *Server) mcpHandler() http.Handler {
 	type userKey struct{}
@@ -35,9 +35,13 @@ func (s *Server) mcpHandler() http.Handler {
 		DisableLocalhostProtection: true,
 	})
 	return handler(func(w http.ResponseWriter, r *http.Request) error {
-		user, err := s.store.UserByKey(r.Context(), tokenHash(bearer(r)), s.now())
+		user, err := s.mcpUser(r.Context(), bearer(r))
 		if errors.Is(err, store.ErrNotFound) {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			challenge := fmt.Sprintf("Bearer resource_metadata=%q, scope=%q", origin(r)+resourcePath+"/mcp", oauthScope)
+			if bearer(r) != "" {
+				challenge += `, error="invalid_token"`
+			}
+			w.Header().Set("WWW-Authenticate", challenge)
 			return apiError{http.StatusUnauthorized, "bad_key"}
 		} else if err != nil {
 			return err
