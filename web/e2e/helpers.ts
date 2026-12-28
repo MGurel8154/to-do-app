@@ -38,7 +38,9 @@ export const test = base.extend({
       await page.locator('.month').waitFor()
       cookies = await page.context().cookies()
     }
-    for (const id of new Set((await entries(page)).map((e) => e.id))) {
+    // Başka haftaya taşınmış öğeler de silinir; yoksa sonraki testin listelerinde görünürler.
+    const left = await api<{ entries: Entry[]; all: Entry[] }>(page, 'GET', `/view?from=${day(-14)}&to=${day(48)}&all=1`)
+    for (const id of new Set([...left.entries, ...left.all].map((e) => e.id))) {
       await api(page, 'DELETE', `/items/${id}`, { scope: 'all' })
     }
     await reload(page)
