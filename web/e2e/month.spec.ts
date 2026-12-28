@@ -186,9 +186,20 @@ test.describe('animasyonlar açıkken', () => {
     await expect(page.locator('.leaving.done')).toHaveCount(1)
     expect(await page.locator('.task', { hasText: 'İkinci' }).evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
     // Çizilir, bekler, sonra gider; alttaki bu sırada yerinde durur.
-    const strike = page.locator('.leaving .task-title span')
-    await expect.poll(() => strike.evaluate((el) => getComputedStyle(el).backgroundSize)).toMatch(/^100%/)
-    expect(await page.locator('.leaving').evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.5)
+    // Çizginin bittiği karede ölçülür; dışarıdan yoklamak yüklü bilgisayarda geç kalır.
+    const opacity = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const tick = () => {
+            const strike = document.querySelector('.leaving .task-title span')
+            if (!strike) resolve(0)
+            else if (getComputedStyle(strike).backgroundSize.startsWith('100%')) resolve(Number(getComputedStyle(document.querySelector('.leaving')!).opacity))
+            else requestAnimationFrame(tick)
+          }
+          tick()
+        }),
+    )
+    expect(opacity).toBeGreaterThan(0.5)
     await expect(page.locator('.leaving')).toHaveCount(0)
     const fold = page.locator('.section.unscheduled .fold')
     const full = (await fold.boundingBox())!.height
