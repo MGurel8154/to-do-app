@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sunucuda bir kez çalışır: sudo ~/kurulum/guncelle-kur
+# Sunucuda bir kez çalışır: sudo ~/takvim-kurulum/guncelle-kur
 # guncelle betiğini takvim-guncelle adıyla kurar ve yalnızca onun için sudo parolasını kaldırır.
 # Kurulan kopya root'undur; değiştirmek için bu komutu parolayla yeniden çalıştırmak gerekir.
 set -euo pipefail

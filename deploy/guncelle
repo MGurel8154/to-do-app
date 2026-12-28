@@ -1,5 +1,5 @@
 #!/bin/bash
-# ~/kurulum/takvim dosyasındaki yeni sürüme geçer. Kurulu adı takvim-guncelle'dir; bkz. guncelle-kur.
+# ~/takvim-kurulum/takvim dosyasındaki yeni sürüme geçer. Kurulu adı takvim-guncelle'dir; bkz. guncelle-kur.
 # Yeni sürüm açılmazsa eski programa ve güncelleme öncesi veritabanına kendiliğinden döner.
 #
 # Parolasız çalışabildiği için, yükleyen kullanıcının ya da takvim'in değiştirebildiği
@@ -13,7 +13,7 @@ exec 9<"$0"
 flock -n 9 || { echo "Başka bir güncelleme sürüyor." >&2; exit 1; }
 
 uploader=${SUDO_USER:-root}
-new=${NEW:-$(getent passwd "$uploader" | cut -d: -f6)/kurulum/takvim}
+new=${NEW:-$(getent passwd "$uploader" | cut -d: -f6)/takvim-kurulum/takvim}
 program=${PROGRAM:-/usr/local/bin/takvim}
 data=${DATA:-/var/lib/takvim}
 owner=${OWNER:-takvim}
