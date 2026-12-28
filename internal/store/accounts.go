@@ -100,7 +100,7 @@ func (s *Store) DeleteUser(ctx context.Context, userID string) error {
 	return requireRow(res, err, ErrNotFound)
 }
 
-// Bir hesabın diski dolduramaması için üst sınırlar. Silinen öğeler çöp kutusundan çıkana kadar sayılır.
+// Bir hesabın diski dolduramaması için üst sınırlar. Silinen öğe ve kategoriler 30 gün sonra temizlenene kadar sayılır.
 const (
 	maxItems      = 20_000
 	maxCategories = 200

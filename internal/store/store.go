@@ -108,7 +108,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 
 func NewID() string { return rand.Text() }
 
-// Cleanup süresi dolan oturumları, 30 günden eski silinmiş öğeleri ve geçmişi kaldırır.
+// Cleanup süresi dolan oturumları, 30 günden eski silinmiş öğeleri, kategorileri ve geçmişi kaldırır.
 func (s *Store) Cleanup(ctx context.Context, now time.Time) error {
 	old := now.Add(-retention).Unix()
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -125,6 +125,9 @@ func (s *Store) Cleanup(ctx context.Context, now time.Time) error {
 			{"DELETE FROM oauth_clients WHERE created_at < ? AND id NOT IN (SELECT client_id FROM oauth_grants)", old},
 			{"DELETE FROM history WHERE created_at < ?", old},
 			{"DELETE FROM items WHERE deleted_at > 0 AND deleted_at < ?", old},
+			// Öğeler silinmiş kategoriyi göstermeye devam eder; bağ kopmadan kategori silinemez.
+			{"UPDATE items SET category_id = NULL WHERE category_id IN (SELECT id FROM categories WHERE deleted_at > 0 AND deleted_at < ?)", old},
+			{"DELETE FROM categories WHERE deleted_at > 0 AND deleted_at < ?", old},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.arg); err != nil {
 				return err

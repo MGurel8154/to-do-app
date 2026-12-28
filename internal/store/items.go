@@ -368,6 +368,12 @@ func (s *Store) Undo(ctx context.Context, userID string, undoID int64) (Result, 
 				if restored.Position == 0 { // sıra sütunundan önce yazılmış geçmiş
 					restored.Position = current.Position
 				}
+				// Kategori bu arada kalıcı olarak silinmiş olabilir; öğe kategorisiz geri gelir.
+				if found, err := hasCategory(ctx, tx, userID, restored.CategoryID); err != nil {
+					return err
+				} else if !found {
+					restored.CategoryID = ""
+				}
 			} else {
 				restored.DeletedAt = time.Now().Unix()
 			}
@@ -449,6 +455,16 @@ func nullable(s string) any {
 	return s
 }
 
+// hasCategory kategori kullanıcınınsa doğrudur; silinip henüz temizlenmemiş olabilir. Boş kimlik kategorisiz demektir.
+func hasCategory(ctx context.Context, tx *sql.Tx, userID, id string) (bool, error) {
+	if id == "" {
+		return true, nil
+	}
+	var n int
+	err := tx.QueryRowContext(ctx, "SELECT count(*) FROM categories WHERE id = ? AND user_id = ?", id, userID).Scan(&n)
+	return n > 0, err
+}
+
 func write(ctx context.Context, tx *sql.Tx, userID string, it planner.Item) error {
 	var startUTC, endUTC, deadlineUTC any
 	if it.Start != "" {
@@ -458,15 +474,10 @@ func write(ctx context.Context, tx *sql.Tx, userID string, it planner.Item) erro
 	if it.Deadline != "" {
 		deadlineUTC = it.DeadlineAt().Unix()
 	}
-	if it.CategoryID != "" {
-		var found int
-		err := tx.QueryRowContext(ctx, "SELECT count(*) FROM categories WHERE id = ? AND user_id = ?", it.CategoryID, userID).Scan(&found)
-		if err != nil {
-			return err
-		}
-		if found == 0 {
-			return planner.ErrInvalid
-		}
+	if found, err := hasCategory(ctx, tx, userID, it.CategoryID); err != nil {
+		return err
+	} else if !found {
+		return planner.ErrInvalid
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, user_id, kind, title, note, priority, category_id, start, duration, all_day, deadline,
