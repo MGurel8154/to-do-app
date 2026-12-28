@@ -69,6 +69,7 @@ export function Calendar(props: Props) {
   const { entries, categories, firstDay, dayCount, now, selection, onSelect } = props
   const scroller = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLElement>(null)
+  const hours = useRef<HTMLDivElement>(null)
   const columns = useRef<HTMLDivElement>(null)
   const stopDrag = useRef<(() => void) | null>(null)
   const dragging = useRef(false)
@@ -109,10 +110,9 @@ export function Calendar(props: Props) {
     let timer = 0
 
     const inside = () => {
-      const rect = columns.current!.getBoundingClientRect()
       const box = scroller.current!.getBoundingClientRect()
       const roof = kind === 'schedule' ? box.top + header.current!.offsetHeight : box.top
-      return pointer.x >= Math.max(rect.left, box.left) && pointer.x <= box.right && pointer.y >= roof && pointer.y <= box.bottom
+      return pointer.x >= hours.current!.getBoundingClientRect().right && pointer.x <= box.right && pointer.y >= roof && pointer.y <= box.bottom
     }
     /** İmlecin gösterdiği an. Boyutlandırmada gün sabittir; yana kayan el süreyi 24 saat değiştirmez. */
     const pointed = () => {
@@ -151,7 +151,7 @@ export function Calendar(props: Props) {
         if (box.scrollTop !== before) update()
       }
       // Telefonda hafta ekrana sığmaz; kenarda durunca yana da kayar.
-      const side = !current?.over || (kind !== 'schedule' && kind !== 'move') ? 0 : pointer.x < rect.left + SIDE_EDGE_PX ? -1 : pointer.x > rect.right - SIDE_EDGE_PX ? 1 : 0
+      const side = !current?.over || (kind !== 'schedule' && kind !== 'move') ? 0 : pointer.x < hours.current!.getBoundingClientRect().right + SIDE_EDGE_PX ? -1 : pointer.x > rect.right - SIDE_EDGE_PX ? 1 : 0
       if (side !== 0) {
         const before = box.scrollLeft
         box.scrollLeft += side * SIDE_STEP_PX
@@ -348,18 +348,20 @@ export function Calendar(props: Props) {
           </div>
           <div className="all-day">
             <span>{tr.allDay}</span>
-            {days.map((day) => (
-              <div key={day}>
-                {allDay
-                  .filter((e) => toDay(e.start) <= day && day < toDay(e.start) + e.duration / DAY)
-                  .map((e) => chip(e, false))}
-                {entries.filter((e) => e.deadline.length === 10 && toDay(e.deadline) === day).map((e) => chip(e, true))}
-              </div>
-            ))}
+            <div className="all-day-cells">
+              {days.map((day) => (
+                <div key={day}>
+                  {allDay
+                    .filter((e) => toDay(e.start) <= day && day < toDay(e.start) + e.duration / DAY)
+                    .map((e) => chip(e, false))}
+                  {entries.filter((e) => e.deadline.length === 10 && toDay(e.deadline) === day).map((e) => chip(e, true))}
+                </div>
+              ))}
+            </div>
           </div>
         </header>
         <div className="body" style={{ height: 24 * HOUR_HEIGHT, ['--hour' as string]: `${HOUR_HEIGHT}px` }}>
-          <div className="hours">
+          <div className="hours" ref={hours}>
             {Array.from({ length: 23 }, (_, i) => (
               <span key={i} style={{ top: top((i + 1) * 60) }}>
                 {clock((i + 1) * 60)}

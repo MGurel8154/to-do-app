@@ -152,7 +152,7 @@ test('uzun tüm gün başlıkları gün adlarını sütunlardan kaydırmaz', asy
   for (const n of [0, 3, 6]) {
     const column = (await page.locator('.day').nth(n).boundingBox())!
     const name = (await page.locator('.day-names > div').nth(n).boundingBox())!
-    const strip = (await page.locator('.all-day > div').nth(n).boundingBox())!
+    const strip = (await page.locator('.all-day-cells > div').nth(n).boundingBox())!
     expect(Math.abs(name.x - column.x)).toBeLessThan(1)
     expect(Math.abs(strip.x - column.x)).toBeLessThan(1)
   }

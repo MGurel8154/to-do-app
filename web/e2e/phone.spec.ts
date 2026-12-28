@@ -1,6 +1,6 @@
 import { expect, type CDPSession, type Locator, type Page } from '@playwright/test'
 import { nowLocal, toDay } from '../src/time.ts'
-import { add, api, entries, reload, showView, test } from './helpers.ts'
+import { add, api, day, entries, reload, showView, test } from './helpers.ts'
 
 test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
 
@@ -38,6 +38,23 @@ test('gün görünümü açılır; kaydırma taşımaz, basılı tutmak taşır'
   box = (await item.boundingBox())!
   await swipe(page, box.x + 80, box.y + 30, 64, 450)
   await expect(item.locator('time')).toHaveText('12:00–13:00')
+})
+
+test('hafta yana kayınca saatler ve "tüm gün" yazısı solda kalır', async ({ page }) => {
+  await add(page, { title: 'Erken', start: `${day(0)}T09:00`, duration: 60 })
+  await add(page, { title: 'Bütün gün', start: `${day(0)}T00:00`, allDay: true, duration: 1440 })
+  await reload(page)
+  const scroller = page.locator('.scroller')
+  const edge = (await scroller.boundingBox())!.x
+  const labels = [page.locator('.hours'), page.locator('.all-day > span'), page.locator('.day-names > span')]
+  for (const left of [0, 150, 9999]) {
+    await scroller.evaluate((el, x) => (el.scrollLeft = x), left)
+    for (const label of labels) expect((await label.boundingBox())!.x).toBeCloseTo(edge, 0)
+    // Altından geçen kutucuk yazıları örtmez.
+    const box = (await page.locator('.hours span', { hasText: '09:00' }).boundingBox())!
+    expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.hours')), [box.x + 5, box.y + 12] as const)).toBe(true)
+  }
+  expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200)
 })
 
 test('dokununca tutamaçlar ve menü çıkar, menüden kopyalanır', async ({ page }) => {

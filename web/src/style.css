@@ -305,17 +305,22 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .more-panel h3 { margin: 0 0 8px; font-size: 14px; }
 .more-panel .pill { height: 28px; font-size: 15px; }
 
-.calendar { height: 100%; --grid: 60px repeat(var(--days), minmax(84px, 1fr)); }
-.scroller { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.calendar header { position: sticky; top: 0; z-index: 6; min-width: calc(60px + 84px * var(--days)); background: var(--surface); border-bottom: 1px solid var(--line); }
-.day-names, .all-day { display: grid; grid-template-columns: var(--grid); }
+.calendar { height: 100%; --hours: 60px; --cells: repeat(var(--days), minmax(84px, 1fr)); }
+.calendar :is(header, .body) { min-width: calc(var(--hours) + 84px * var(--days)); }
+/* Hafta yana kayarken saatler solda durur. Çizgi, ilk günün kenar çizgisiyle aynı yerdedir. */
+.day-names > span, .all-day > span, .hours { position: sticky; left: 0; z-index: 5; background: var(--surface); box-shadow: 1px 0 var(--line); }
+.scroller { height: 100%; overflow: auto; scroll-padding-left: var(--hours); overscroll-behavior: contain; scrollbar-width: thin; }
+.calendar header { position: sticky; top: 0; z-index: 6; background: var(--surface); border-bottom: 1px solid var(--line); }
+.day-names { display: grid; grid-template-columns: var(--hours) var(--cells); }
 .day-names div { padding: 8px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .day-names b { display: inline-grid; place-items: center; min-width: 30px; height: 30px; color: var(--ink); font-size: 16px; }
 .day-names .today { color: var(--accent); }
 .day-names .today b { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-.all-day { min-height: 26px; max-height: 110px; overflow-y: auto; scrollbar-width: none; } /* çubuk sütunları kaydırırdı */
+.all-day { display: grid; grid-template-columns: var(--hours) minmax(0, 1fr); }
+/* Kendi içinde kayan kutu ayrıdır, yoksa etiketi solda tutmak işlemez. Çubuk sütunları kaydırırdı. */
+.all-day-cells { display: grid; grid-template-columns: var(--cells); min-height: 26px; max-height: 110px; overflow-y: auto; scrollbar-width: none; }
 .all-day > span { padding: 4px 8px; font-size: 11px; color: var(--muted); }
-.all-day > div { min-width: 0; padding: 2px 3px 2px 0; border-left: 1px solid var(--line); }
+.all-day-cells > div { min-width: 0; padding: 2px 3px 2px 0; border-left: 1px solid var(--line); }
 .chip { display: flex; align-items: center; gap: 5px; min-width: 0; margin-bottom: 2px; padding: 2px 6px; border-radius: 6px; background: var(--fill); color: var(--text); font-size: 13px; }
 .chip .check { width: 13px; height: 13px; border-width: 1.5px; }
 .chip button:last-child { display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -323,8 +328,8 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .chip.overdue { --edge: var(--late); color: var(--late); }
 .chip.done { opacity: 0.6; text-decoration: line-through; }
 
-.body { display: grid; grid-template-columns: 60px minmax(calc(84px * var(--days)), 1fr); }
-.hours { position: relative; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: var(--hours) minmax(0, 1fr); }
+.hours { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .hours span { position: absolute; right: 8px; transform: translateY(-50%); }
 .hours .guide-label { z-index: 2; right: 3px; padding: 1px 6px; border-radius: 4px; background: var(--ink); color: var(--surface); font-weight: 600; }
 .hours .guide-label.weak { background: var(--surface); color: var(--ink); outline: 1px dashed var(--ink); }
@@ -336,7 +341,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 }
 .slot { position: absolute; border-radius: 3px; outline: 2px solid var(--accent); outline-offset: -1px; pointer-events: none; }
 .now { position: absolute; inset-inline: 0; height: 2px; background: var(--now); pointer-events: none; z-index: 2; }
-.now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--now); }
+.now::before { content: ''; position: absolute; left: 0; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--now); }
 .guide { position: absolute; inset-inline: 0; border-top: 1px solid var(--ink); pointer-events: none; opacity: 0.55; z-index: 3; }
 .guide.weak { border-top-style: dashed; }
 
