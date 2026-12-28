@@ -57,6 +57,34 @@ test('hafta yana kayınca saatler ve "tüm gün" yazısı solda kalır', async (
   expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200)
 })
 
+test('haftada dokunulan kutucuk bütün yazısıyla büyür; tutamaçları ve tamamlama düğmesi orada çalışır', async ({ page }) => {
+  const id = await add(page, { title: 'Diferansiyel denklemler ödevinin son hali', start: `${day(0)}T10:00`, duration: 45 })
+  await reload(page)
+  const item = page.locator(`[data-id="${id}"]`)
+  const peek = page.locator('.peek')
+  await item.tap()
+  await expect(peek).toContainText('10:00–10:45')
+  const [from, box] = [(await item.boundingBox())!, (await peek.boundingBox())!]
+  expect(box.width).toBeGreaterThan(from.width * 2)
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  // Asıl kutucuğun kesilen yazısı dışarı taşmaz.
+  expect(await item.locator('.text').evaluate((el) => getComputedStyle(el).overflow)).toBe('hidden')
+
+  const handle = (await peek.locator('.handle.end').boundingBox())!
+  await swipe(page, handle.x + 6, handle.y + 6, 64, 0)
+  await expect(item.locator('time')).toHaveText('10:00–11:45')
+  await expect(peek).toHaveCount(0)
+
+  await page.waitForTimeout(500)
+  await item.tap()
+  await expect(peek).toHaveCount(1)
+  await peek.locator('.check').tap()
+  await expect(item).toHaveClass(/done/)
+  const column = (await page.locator('.day').nth(2).boundingBox())!
+  await page.touchscreen.tap(column.x + 40, box.y + 200)
+  await expect(peek).toHaveCount(0)
+})
+
 test('dokununca tutamaçlar ve menü çıkar, menüden kopyalanır', async ({ page }) => {
   const id = await add(page, { title: 'Yürüyüş', start: `${today}T10:00`, duration: 60 })
   await reload(page)

@@ -12,6 +12,7 @@ import { entryKey, type Category, type Entry } from './api.ts'
 import { Check, isUrgent, Urgent } from './Check.tsx'
 import { Ghost } from './Ghost.tsx'
 import { layoutDay, type Placed } from './layout.ts'
+import { isSecondClick, noHover, Peek, usePeek } from './Peek.tsx'
 import { defaultTuning, snapMinutes, SpeedTracker } from './snap.ts'
 import { clock, DAY, formatDay, minuteOfDay, toDay, toMinutes, weekday } from './time.ts'
 import { tr } from './tr.ts'
@@ -65,6 +66,12 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const span = (e: Entry) => ({ start: toMinutes(e.start), end: toMinutes(e.start) + e.duration })
 const top = (minutes: number) => minutes * PX_PER_MINUTE
 
+/** Başlık veya saat kutucuğa sığmıyor ya da saat yer olmadığı için hiç yazılmıyor. */
+const textClipped = (node: HTMLElement) =>
+  [...node.querySelectorAll<HTMLElement>('.text > *')].some(
+    (e) => e.offsetWidth === 0 || e.scrollWidth > e.clientWidth || (!node.matches('.short') && e.getBoundingClientRect().bottom > node.getBoundingClientRect().bottom),
+  )
+
 export function Calendar(props: Props) {
   const { entries, categories, firstDay, dayCount, now, selection, onSelect } = props
   const scroller = useRef<HTMLDivElement>(null)
@@ -75,6 +82,7 @@ export function Calendar(props: Props) {
   const dragging = useRef(false)
   const justDragged = useRef(false)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const { peek, close: closePeek, closed: peekClosed, remove: removePeek, dismiss: dismissPeek, ...peeking } = usePeek(stopDrag, dragging)
 
   useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, 'schedule'), cancel: () => stopDrag.current?.() }))
 
@@ -189,6 +197,8 @@ export function Calendar(props: Props) {
         // Bırakmanın ardından gelen click, altındaki kareyi seçmesin.
         justDragged.current = true
         setTimeout(() => (justDragged.current = false))
+        // Sürüklerken yalnızca gizlenir: dokunulan tutamaç silinirse dokunma olayları kesilir.
+        removePeek()
       }
       dragging.current = false
       stopDrag.current = null
@@ -270,20 +280,55 @@ export function Calendar(props: Props) {
     }
   }
 
-  function renderSegment({ item: { entry, start, end, first, last }, column, columns: count }: Placed<Segment>) {
+  /** Kutucuğun ve öne çıkan kopyasının ortak davranışı. */
+  const actions = (entry: Entry) => ({
+    onPointerDown: (e: ReactPointerEvent) => begin(e, entry, 'move'),
+    onContextMenu: (e: ReactMouseEvent) => e.preventDefault(),
+    onClick: (e: ReactMouseEvent) => {
+      e.stopPropagation()
+      if (justDragged.current) return
+      onSelect({ type: 'entry', key: entryKey(entry) })
+      if (!isSecondClick(entryKey(entry))) return
+      removePeek()
+      props.onOpen(entry)
+    },
+    onDoubleClick: (e: ReactMouseEvent) => e.stopPropagation(),
+  })
+
+  /** short: kutucuk tek satırlıktır, bitiş saati yazılmaz. */
+  const content = ({ entry, first, last }: Segment, short: boolean) => {
+    const { start, end } = span(entry)
+    return (
+      <>
+        <div className="text">
+          <strong>
+            {short && <Urgent entry={entry} />}
+            {entry.title}
+          </strong>
+          <time className={isUrgent(entry) && !short ? 'urgent' : ''}>{short ? clock(start) : `${clock(start)}–${clock(end)}`}</time>
+        </div>
+        {entry.kind === 'task' && <Check entry={entry} onToggle={props.onToggle} />}
+        {first && <span className="handle start" title={tr.resizeStart} onPointerDown={(e) => begin(e, entry, 'start')} />}
+        {last && <span className="handle end" title={tr.resizeEnd} onPointerDown={(e) => begin(e, entry, 'end')} />}
+      </>
+    )
+  }
+
+  const look = (entry: Entry) => [
+    'item',
+    color(entry),
+    selection?.type === 'entry' && selection.key === entryKey(entry) && 'selected',
+    entry.done && 'done',
+    entry.overdue && 'overdue',
+  ]
+
+  function renderSegment({ item, column, columns: count }: Placed<Segment>, day: number) {
+    const { entry, start, end } = item
     const key = entryKey(entry)
-    const selected = selection?.type === 'entry' && selection.key === key
     const { start: from, end: to } = span(entry)
     const short = top(end - start) < 38
-    const className = [
-      'item',
-      color(entry),
-      selected && 'selected',
-      entry.done && 'done',
-      entry.overdue && 'overdue',
-      short && 'short',
-      key === draggedKey && 'origin',
-    ]
+    const target = (node: HTMLElement) => ({ id: key, day, node })
+    const className = [...look(entry), short && 'short', key === draggedKey && 'origin', peek?.id === key && peek.day === day && !peek.closing && 'peeked']
     return (
       <div
         key={key}
@@ -294,30 +339,31 @@ export function Calendar(props: Props) {
         aria-label={`${entry.title}, ${clock(from)}–${clock(to)}${entry.priority === 3 ? `, ${tr.highPriority}` : ''}`}
         className={className.filter(Boolean).join(' ')}
         style={box(start, end, column, count)}
-        onPointerDown={(e) => begin(e, entry, 'move')}
-        onContextMenu={(e) => e.preventDefault()}
-        onFocus={() => onSelect({ type: 'entry', key })}
+        {...actions(entry)}
         onClick={(e) => {
-          e.stopPropagation()
-          if (!justDragged.current) onSelect({ type: 'entry', key })
+          const opening = noHover && !justDragged.current
+          actions(entry).onClick(e)
+          if (opening && textClipped(e.currentTarget)) peeking.tap(target(e.currentTarget))
         }}
-        onDoubleClick={(e) => {
-          e.stopPropagation()
-          props.onOpen(entry)
+        onPointerEnter={(e) => e.pointerType !== 'touch' && peeking.hover(target(e.currentTarget), textClipped)}
+        onPointerLeave={peeking.leave}
+        onFocus={(e) => {
+          onSelect({ type: 'entry', key })
+          if (e.currentTarget.matches(':focus-visible')) peeking.hover(target(e.currentTarget), textClipped)
         }}
+        onBlur={peeking.blur}
         onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && props.onOpen(entry)}
       >
-        <strong>
-          {short && <Urgent entry={entry} />}
-          {entry.title}
-        </strong>
-        <time className={isUrgent(entry) && !short ? 'urgent' : ''}>{short ? clock(from) : `${clock(from)}–${clock(to)}`}</time>
-        {entry.kind === 'task' && <Check entry={entry} onToggle={props.onToggle} />}
-        {first && <span className="handle start" title={tr.resizeStart} onPointerDown={(e) => begin(e, entry, 'start')} />}
-        {last && <span className="handle end" title={tr.resizeEnd} onPointerDown={(e) => begin(e, entry, 'end')} />}
+        {content(item, short)}
       </div>
     )
   }
+
+  const peeked = peek && segments(peek.day).find((s) => entryKey(s.entry) === peek.id)
+  const peekSelected = peeked && selection?.type === 'entry' && selection.key === peek.id
+  useEffect(() => {
+    if (noHover && peeked && !peekSelected) closePeek()
+  }, [peeked, peekSelected, closePeek])
 
   const chip = (entry: Entry, deadline: boolean) => (
     <div
@@ -388,16 +434,18 @@ export function Calendar(props: Props) {
                   {selection?.type === 'slot' && Math.floor(selection.at / DAY) === day && (
                     <div className="slot" style={box(selection.at - from, selection.at - from + SLOT)} />
                   )}
-                  {layoutDay(segments(day)).map(renderSegment)}
+                  {layoutDay(segments(day)).map((placed) => renderSegment(placed, day))}
                   {showDrag && (
                     <div
                       className={`item preview ${color(drag.entry)} ${top(drag.end - drag.start) < 34 ? 'short' : ''}`}
                       style={box(Math.max(drag.start - from, 0), Math.min(drag.end - from, DAY))}
                     >
-                      <strong>{drag.entry.title || tr.newItem}</strong>
-                      <time>
-                        {clock(drag.start)}–{clock(drag.end)}
-                      </time>
+                      <div className="text">
+                        <strong>{drag.entry.title || tr.newItem}</strong>
+                        <time>
+                          {clock(drag.start)}–{clock(drag.end)}
+                        </time>
+                      </div>
                     </div>
                   )}
                   {entries
@@ -426,6 +474,13 @@ export function Calendar(props: Props) {
           </div>
         </div>
       </div>
+      {peek && peeked && (
+        <Peek key={`${peek.id} ${peek.day}`} node={peek.node} className={`${look(peeked.entry).filter(Boolean).join(' ')} ${drag ? 'held' : ''}`}
+          closing={peek.closing} onClose={dismissPeek} onClosed={peekClosed} actions={{ ...actions(peeked.entry), onPointerLeave: peeking.leave }}
+        >
+          {content(peeked, false)}
+        </Peek>
+      )}
       {drag && !drag.over && <Ghost x={drag.x} y={drag.y} title={drag.entry.title} />}
     </section>
   )

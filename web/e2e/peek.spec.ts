@@ -64,6 +64,48 @@ test('kesilen ad, üzerine gelince takvimin dışına taşarak bütün görünü
   await expect(page.locator(cell(day(3)))).toContainText(long)
 })
 
+test('haftada sığmayan kutucuk yana ve aşağı büyür; büyümüşken tıklanır ve sürüklenir', async ({ page }) => {
+  const long = 'Diferansiyel denklemler ödevinin son hali'
+  const id = await add(page, { title: long, start: `${day(6)}T10:00`, duration: 45 })
+  await add(page, { title: 'Ders', start: `${day(6)}T12:00`, duration: 60 })
+  await add(page, { title: long, start: `${day(6)}T14:00`, duration: 15 })
+  await reload(page)
+  const item = page.locator(`[data-id="${id}"]`)
+  const peek = page.locator('.peek')
+  await page.locator('.day .item', { hasText: 'Ders' }).hover()
+  await page.waitForTimeout(300)
+  await expect(peek).toHaveCount(0)
+
+  // On beş dakikalık kutucukta bitiş saati yazmaz; açılınca yazar.
+  await page.locator('.day .item.short').hover()
+  await expect(peek).toContainText('14:00–14:15')
+
+  await item.hover()
+  await expect(peek).toContainText('10:00–10:45')
+  const [from, box] = [(await item.boundingBox())!, (await peek.boundingBox())!]
+  expect(box.width).toBeGreaterThan(from.width)
+  expect(box.height).toBeGreaterThanOrEqual(from.height)
+  expect(box.x).toBeLessThanOrEqual(from.x + 1)
+  expect(await peek.locator('.text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+
+  await item.click({ force: true, position: { x: 20, y: 20 } })
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
+  const dialog = page.getByRole('dialog', { name: 'Öğeyi düzenle' })
+  await expect(dialog.getByLabel('Başlık')).toHaveValue(long)
+  await dialog.getByRole('button', { name: 'Vazgeç' }).click()
+  await page.mouse.move(5, 5)
+  await expect(peek).toHaveCount(0)
+
+  await item.hover()
+  await expect(peek).toHaveCount(1)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 64, { steps: 6 })
+  await expect(peek).toBeHidden()
+  await page.mouse.up()
+  await expect(peek).toHaveCount(0)
+  await expect(item.locator('time')).toHaveText('11:00–11:45')
+})
+
 test.describe('öne çıkan ad, animasyonlar açıkken', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } })
   test('açılırken ve kapanırken aynı yoldan geçer, iz bırakmaz', async ({ page }) => {

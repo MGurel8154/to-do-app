@@ -346,29 +346,48 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 .guide.weak { border-top-style: dashed; }
 
 .item {
-  position: absolute; overflow: hidden; padding: 4px 26px 4px 12px; border-radius: 8px;
+  position: absolute; overflow: hidden; border-radius: 8px;
   background: var(--fill); color: var(--text); box-shadow: inset 3px 0 var(--edge);
   cursor: grab; transition: box-shadow var(--fast), filter var(--fast); animation: appear var(--slow) var(--ease); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-size: 14px; line-height: 1.3;
 }
+/* Metin kendi kutusunda kesilir: dokunmatikte tutamaçlar kutucuğun dışına taşar, yazı taşmaz. */
+.item .text { position: absolute; inset: 0; overflow: hidden; padding: 4px 26px 4px 12px; border-radius: inherit; }
 .item strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .item time { font-size: 13px; font-variant-numeric: tabular-nums; }
 .item .check { position: absolute; top: 5px; right: 5px; }
-.item.short { display: flex; gap: 6px; align-items: center; padding-block: 0; line-height: 1; white-space: nowrap; }
+.item.short .text { display: flex; gap: 6px; align-items: center; padding-block: 0; line-height: 1; white-space: nowrap; }
 .item.short strong { font-size: 13px; line-height: 1.2; }
 .item.short time { font-size: 12px; flex-shrink: 99; overflow: hidden; margin-right: 6px; }
 .item.short .check { width: 12px; height: 12px; top: calc(50% - 6px); right: 14px; }
 .item.short .check::after { inset: -2px; }
-/* Yan yana sıkışan kutucukta başlığa yer kalsın (ölçü iç boşluksuz genişliktir); tamamlama seçince çıkan çubukta da var. */
+/* Yan yana sıkışan kutucukta başlığa yer kalsın (ölçü kutucuğun genişliğidir); tamamlama seçince çıkan çubukta da var. */
 .item { container-type: inline-size; }
 .item:not(.short) time { display: block; margin-right: -22px; white-space: nowrap; overflow: hidden; }
-@container (max-width: 34px) { .item .check { display: none; } .item strong { margin-right: -22px; } }
-@container (max-width: 72px) { .item.short time { display: none; } }
+@container (max-width: 72px) { .item .check { display: none; } .item strong { margin-right: -22px; } }
+@container (max-width: 110px) { .item.short time { display: none; } }
 .item.done { opacity: 0.6; }
 .item strong { text-decoration: line-through transparent; transition: text-decoration-color 420ms; }
 .item.done strong { text-decoration-color: currentColor; }
 .item.overdue { box-shadow: inset 3px 0 var(--late), inset 0 0 0 1px var(--late); }
 .item:hover { filter: brightness(var(--hover)); }
 .item.selected { outline: 2px solid var(--edge); outline-offset: -1px; z-index: 1; }
+/* Sığmayan yazıyı bütün gösteren kopya; yana ve aşağı büyür. */
+.item.peek {
+  position: fixed; z-index: 15; container-type: normal; width: max-content; min-width: var(--w); min-height: var(--h); overflow: hidden; opacity: 1;
+  box-shadow: inset 3px 0 var(--edge), var(--shadow); clip-path: inset(var(--y) calc(100% - var(--x) - var(--w)) calc(100% - var(--y) - var(--h)) var(--x)); animation: none; transition: clip-path 200ms var(--ease);
+}
+.item.peek.overdue { box-shadow: inset 3px 0 var(--late), inset 0 0 0 1px var(--late), var(--shadow); }
+.item.peek[data-open]:not(.closing) { clip-path: inset(-40px); }
+.item.peek .text { position: static; padding-right: 32px; }
+.item.peek strong { overflow-wrap: anywhere; }
+.item.peek.closing { pointer-events: none; }
+.item.peek.held { visibility: hidden; transition: none; }
+.item.peeked .handle { display: none; }
+/* Dokunmatikte altındaki asıl kutucuk dokunuşu alır; kopyada yalnızca tamamlama ve tutamaçlar çalışır. */
+@media (hover: none) {
+  .item.peek { pointer-events: none; }
+  .item.peek:not(.closing) :is(.check, .handle) { pointer-events: auto; }
+}
 .item.preview { z-index: 4; animation: none; pointer-events: none; box-shadow: inset 3px 0 var(--edge), 0 6px 18px rgb(0 0 0 / 0.22); transition: top 70ms ease-out, height 70ms ease-out; }
 .move .item.origin { opacity: 0.35; }
 .start .item.origin, .end .item.origin { opacity: 0; }

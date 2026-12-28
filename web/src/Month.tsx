@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -16,16 +15,16 @@ import { Ghost } from './Ghost.tsx'
 import { Glide } from './Glide.tsx'
 import { Icon } from './Icon.tsx'
 import { monthGrid, monthRows, type MonthRow } from './month.ts'
-import { Peek } from './Peek.tsx'
+import { isSecondClick, noHover, Peek, usePeek } from './Peek.tsx'
 import { clock, DAY, formatDay, toDay, toMinutes, weekday } from './time.ts'
 import { tr } from './tr.ts'
 
 const DRAG_THRESHOLD_PX = 4
-const DOUBLE_CLICK_MS = 450
-/** Fare takvimde gezerken kutular açılıp kapanmasın. */
-const PEEK_DELAY_MS = 150
 
-const noHover = matchMedia('(hover: none)').matches
+const nameClipped = (node: HTMLElement) => {
+  const name = node.querySelector('strong')
+  return name !== null && name.scrollWidth > name.clientWidth
+}
 
 type Drag = { entry: Entry; day: number | null; x: number; y: number }
 
@@ -65,30 +64,10 @@ export function Month(props: Props) {
   const stopDrag = useRef<(() => void) | null>(null)
   const dragging = useRef(false)
   const justDragged = useRef(false)
-  const lastClick = useRef({ key: '', at: 0 })
   const [drag, setDrag] = useState<Drag | null>(null)
   const [capacity, setCapacity] = useState(3)
   const [expanded, setExpanded] = useState<number | null>(null)
-  const [peek, setPeek] = useState<{ id: string; day: number; node: HTMLElement; closing: boolean } | null>(null)
-  const peekTimer = useRef(0)
-  /** Açılan ya da açılmayı bekleyen kutucuk. */
-  const peekFor = useRef<HTMLElement | null>(null)
-  const peekQuietUntil = useRef(0)
-  const closePeek = useCallback(() => {
-    clearTimeout(peekTimer.current)
-    peekFor.current = null
-    setPeek((p) => p && { ...p, closing: true })
-  }, [])
-  const removePeek = useCallback(() => {
-    closePeek()
-    setPeek(null)
-  }, [closePeek])
-  /** Esc ve kaydırma: kutu kalkınca altında kalan fare, onu hemen yeniden açmasın. */
-  const dismissPeek = useCallback(() => {
-    peekQuietUntil.current = performance.now() + 250
-    closePeek()
-  }, [closePeek])
-  useEffect(() => () => clearTimeout(peekTimer.current), [])
+  const { peek, close: closePeek, closed: peekClosed, remove: removePeek, dismiss: dismissPeek, ...peeking } = usePeek(stopDrag, dragging)
 
   useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, null), cancel: () => stopDrag.current?.() }))
   useEffect(() => {
@@ -210,36 +189,13 @@ export function Month(props: Props) {
     else if (longPress) timer = window.setTimeout(() => start(clientX, clientY), LONG_PRESS_MS)
   }
 
-  /** Çift tık elle sayılır: iOS çift dokunuşta dblclick olayını her zaman göndermez. */
-  function isSecondClick(key: string) {
-    const at = performance.now()
-    const second = lastClick.current.key === key && at - lastClick.current.at < DOUBLE_CLICK_MS
-    lastClick.current = { key: second ? '' : key, at }
-    return second
-  }
-
   const color = (e: Entry) => categories.find((c) => c.id === e.categoryId)?.color ?? 'gray'
 
   const rowId = ({ entry, deadline }: MonthRow) => `${entryKey(entry)}${deadline ? '!' : ''}`
 
-  /** Adı kesilmiş kutucuğu, bekledikten sonra bütün adıyla öne çıkarır. */
-  function openPeek(r: MonthRow, day: number, node: HTMLElement) {
-    if (performance.now() < peekQuietUntil.current) return
-    clearTimeout(peekTimer.current)
-    peekFor.current = node
-    peekTimer.current = window.setTimeout(() => {
-      const name = node.querySelector('strong')
-      if (name && name.scrollWidth > name.clientWidth && !stopDrag.current) setPeek({ id: rowId(r), day, node, closing: false })
-    }, PEEK_DELAY_MS)
-  }
-
-  /** Dokunmatikte üzerine gelinmez: dokunulan kutucuk açılır ve seçili kaldıkça açık durur. */
+  /** Ay hücresindeki yazı küçük ve saatsizdir, ad sığsa da açılır; gün listesinde yalnızca kesilen ad. */
   function tapPeek(r: MonthRow, day: number, node: HTMLElement) {
-    const name = node.querySelector('strong')!
-    // Ay hücresindeki yazı küçük ve saatsizdir, ad sığsa da açılır; gün listesinde yalnızca kesilen ad.
-    if (node.closest('.more-panel') && name.scrollWidth <= name.clientWidth) return
-    peekFor.current = node
-    setPeek({ id: rowId(r), day, node, closing: false })
+    if (!node.closest('.more-panel') || nameClipped(node)) peeking.tap({ id: rowId(r), day, node })
   }
 
   /** Kutucuğun ve öne çıkan kopyasının ortak görünümü. */
@@ -311,20 +267,13 @@ export function Month(props: Props) {
           actions(r, day).onClick(e)
           if (opening) tapPeek(r, day, e.currentTarget)
         }}
-        onPointerEnter={(e) => e.pointerType !== 'touch' && openPeek(r, day, e.currentTarget)}
-        onPointerLeave={(e) => {
-          // Öne çıkan kutu farenin altına gelince de asıl kutucuktan çıkılmış olur.
-          const to = e.relatedTarget
-          if (!(to instanceof Element && to.closest('.peek:not(.closing)'))) closePeek()
-        }}
+        onPointerEnter={(e) => e.pointerType !== 'touch' && peeking.hover({ id: rowId(r), day, node: e.currentTarget }, nameClipped)}
+        onPointerLeave={peeking.leave}
         onFocus={(e) => {
           onSelect({ type: 'entry', key })
-          if (e.currentTarget.matches(':focus-visible')) openPeek(r, day, e.currentTarget)
+          if (e.currentTarget.matches(':focus-visible')) peeking.hover({ id: rowId(r), day, node: e.currentTarget }, nameClipped)
         }}
-        onBlur={(e) => {
-          const hovered = e.currentTarget.matches(':hover') || document.querySelector('.peek:hover')
-          if (peekFor.current === e.currentTarget && !hovered) closePeek()
-        }}
+        onBlur={peeking.blur}
         onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && props.onOpen(entry)}
       >
         {content}
@@ -408,7 +357,7 @@ export function Month(props: Props) {
         </Glide>
       </div>
       {peek && peekLook && (
-        <Peek key={`${peek.id} ${peek.day}`} node={peek.node} className={peekLook.className} closing={peek.closing} onClose={dismissPeek} onClosed={removePeek}
+        <Peek key={`${peek.id} ${peek.day}`} node={peek.node} className={peekLook.className} closing={peek.closing} onClose={dismissPeek} onClosed={peekClosed}
           actions={{
             ...actions(peeked, peek.day),
             onPointerEnter: () => props.onHover(peek.day),
