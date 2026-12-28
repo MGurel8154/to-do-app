@@ -279,4 +279,3 @@ cd web && npm run dev        # 2. terminal: arayüz, http://localhost:5173
 | `internal/ics` | `.ics` dosyası okuma |
 | `web` | React arayüzü (`src`), tarayıcı testleri (`e2e`) |
 | `deploy` | Sunucu servisleri, yedek ve güncelleme betikleri |
-| `ogren` | Uygulamadan bağımsız Go alıştırmaları |

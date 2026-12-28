@@ -11,3 +11,4 @@ playwright-report/
 .env
 /handoff*.md
 /deploy/takvim
+/ogren/

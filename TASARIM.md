@@ -68,7 +68,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 5. Davetli kayıt (tamamlandı)
 
 ## Öğrenme
-`ogren/`, uygulamadan bağımsız bir yerel sitedir. Her aşamanın kodundan numaralı Go görevleri, ipuçları ve anlatımlı çözümler içerir.
+`ogren/`, uygulamadan bağımsız bir yerel sitedir ve depoya konmaz. Her aşamanın kodundan numaralı Go görevleri, ipuçları ve anlatımlı çözümler içerir.
 
 ## Kapsam dışı
 Apple/Google senkronu, ortak takvim, dosya ekleri, TUI, Tauri, uygulama içi yapay zeka.
