@@ -24,7 +24,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Ay görünümünde güne tek tık bir şey yapmaz, çift tık yeni görev açar. Öğe başka güne sürüklenince saati değişmez; listeden bırakılan saatsiz görev tüm gün olur. Ctrl+V farenin üzerindeki güne yapıştırır.
 - Solda kategoriler (tıklayınca gizlenir; panelin sığmadığı dar ekranda üstteki süzgeç düğmesiyle açılır; tercih cihaza özgüdür), sağda görev ekleme ile açılır kapanır Gecikenler ve Saatsiz listeleri durur. Sağ üstte hesabın e-postası yazar.
 - Sağdaki Bugün listesi, takvimde hangi dönem açık olursa olsun bugünün görevlerini gösterir ve sıradakini vurgular; etkinlikler bu listelerde değil yalnızca takvimde görünür. Yarın listesi de böyledir. Gecikmiş görev bu ikisinde değil, Gecikenler'de durur. Tümü listesi açık görevlerin hepsini tarih sırasıyla verir (seri bir kez); kapalı başlar ve yalnızca açıkken istenir.
-- Saatsiz görevlerin sırası elle verilir (sürükleme, telefonda basılı tutma, klavyede Alt+ok). Öncelik bu sırayı değiştirmez; yeni görev en alta eklenir.
+- Saatsiz görevlerin sırası elle verilir (sürükleme, telefonda satırın sağındaki tutamak, klavyede Alt+ok). Öncelik bu sırayı değiştirmez; yeni görev en alta eklenir.
 - Hafta ve gün görünümünde boş yerde fareyle sürüklemek o aralıkla yeni öğe açar.
 - Ctrl+K başlık, not ve alt görevlerde arar; Türkçe işaretleri ve büyük/küçük harfi yok sayar, seçilen öğenin gününe gider.
 - Silinenler penceresi hesap menüsündedir. Seriden tek gün silmek oraya düşmez.
@@ -35,6 +35,8 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri, Ctrl+Shift+Z ileri alır.
 - Telefonda basılı tutunca taşıma başlar (ay, hafta ve gün), dokununca tutamaçlar çıkar. Seçilen öğenin düğmeleri takvimi kapatmaz; seçim sürerken alttaki sekmelerin yerine geçer, Kapat ile sekmeler döner.
 - Telefonda Takvim, Ekle ve Görevler yan yana sayfalardır; sekmeye basınca biri kayıp yerini diğerine bırakır. Hızlı ekleme formu bilgisayarda listelerin üstünde, telefonda Ekle'dedir. Yazı kutuları en az 16 pikseldir, yoksa iPhone sayfayı yakınlaştırır.
+- Telefonda listedeki göreve basılı tutunca takvim sekmesi açılır ve görev elde taşınır. Ay/Hafta/Gün, Bugün ve ileri/geri düğmeleri, görevle üzerinde yarım saniye durunca veya ikinci parmakla dokununca çalışır. Alt çubuğa ya da yerinde bırakmak vazgeçer.
+- Telefonda ay görünümünde dokunulan kutucuk, seçili kaldıkça komşularının üstüne açılıp saatini ve bütün adını gösterir.
 - Saatsiz deadline tüm gün şeridinde, saatli deadline o saatte ince çizgi olarak görünür. Görev bu işaretten tamamlanabilir. Gecikenler kırmızıdır.
 - Türkçe arayüz, pazartesi başlangıç, 24 saat biçimi, sisteme uyan açık/koyu tema. Metinler ayrı dosyadadır.
 

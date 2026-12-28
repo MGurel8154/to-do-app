@@ -20,6 +20,7 @@ const paths = {
   invite: 'M10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 21a7 7 0 0 1 12-5M19 14v6M16 17h6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   offline: 'M4 4l16 16M8.5 8.6A6 6 0 0 0 6 11a4 4 0 0 0 1 8h11M11 7a6 6 0 0 1 7 4.5 3.8 3.8 0 0 1 2.7 5.5',
+  grip: 'M5 9h14M5 15h14',
   filter: 'M4 6h16M7 12h10M10 18h4',
   tag: 'M3 12V3h9l9 9-9 9zM7.5 7.5h.01',
   upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',

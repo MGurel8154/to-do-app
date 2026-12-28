@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { entryKey, type Category, type Entry } from './api.ts'
 import { Check, isUrgent, Urgent } from './Check.tsx'
+import { Ghost } from './Ghost.tsx'
 import { layoutDay, type Placed } from './layout.ts'
 import { defaultTuning, snapMinutes, SpeedTracker } from './snap.ts'
 import { clock, DAY, formatDay, minuteOfDay, toDay, toMinutes, weekday } from './time.ts'
@@ -20,6 +21,8 @@ const PX_PER_MINUTE = HOUR_HEIGHT / 60
 const SLOT = 15
 const MIN_DURATION = 15
 const DRAG_THRESHOLD_PX = 3
+const SIDE_EDGE_PX = 28
+const SIDE_STEP_PX = 6
 export const LONG_PRESS_MS = 350
 export const LONG_PRESS_SLOP_PX = 8
 const SCROLL_EDGE_PX = 48
@@ -28,7 +31,14 @@ const NO_ORIGIN = -1e9
 
 export type DragKind = 'move' | 'start' | 'end' | 'schedule' | 'create'
 export type Selection = { type: 'entry'; key: string } | { type: 'slot'; at: number } | null
-export type CalendarHandle = { schedule: (event: ReactPointerEvent, entry: Entry) => void }
+/** held: öğe zaten elde; eşik veya basılı tutma beklenmez. */
+export type Grab = Pick<ReactPointerEvent, 'button' | 'pointerId' | 'pointerType' | 'clientX' | 'clientY'> & { stopPropagation?: () => void; held?: boolean }
+
+export type CalendarHandle = {
+  schedule: (event: Grab, entry: Entry) => void
+  /** Süren sürüklemeyi bırakmadan bitirir. */
+  cancel: () => void
+}
 
 type Drag = { kind: DragKind; entry: Entry; start: number; end: number; over: boolean; x: number; y: number }
 type Segment = { entry: Entry; start: number; end: number; first: boolean; last: boolean }
@@ -65,7 +75,7 @@ export function Calendar(props: Props) {
   const justDragged = useRef(false)
   const [drag, setDrag] = useState<Drag | null>(null)
 
-  useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, 'schedule') }))
+  useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, 'schedule'), cancel: () => stopDrag.current?.() }))
 
   useLayoutEffect(() => {
     scroller.current!.scrollTop = 8 * HOUR_HEIGHT
@@ -82,9 +92,9 @@ export function Calendar(props: Props) {
     }
   }, [])
 
-  function begin(event: ReactPointerEvent, entry: Entry, kind: DragKind) {
+  function begin(event: Grab, entry: Entry, kind: DragKind) {
     if (event.button !== 0 || stopDrag.current) return
-    event.stopPropagation()
+    event.stopPropagation?.()
 
     const pointerId = event.pointerId
     const longPress = event.pointerType === 'touch' && kind === 'move'
@@ -139,6 +149,13 @@ export function Calendar(props: Props) {
         const before = box.scrollTop
         box.scrollTop += clamp(overshoot / 4, -SCROLL_MAX_PX, SCROLL_MAX_PX)
         if (box.scrollTop !== before) update()
+      }
+      // Telefonda hafta ekrana sığmaz; kenarda durunca yana da kayar.
+      const side = !current?.over || (kind !== 'schedule' && kind !== 'move') ? 0 : pointer.x < rect.left + SIDE_EDGE_PX ? -1 : pointer.x > rect.right - SIDE_EDGE_PX ? 1 : 0
+      if (side !== 0) {
+        const before = box.scrollLeft
+        box.scrollLeft += side * SIDE_STEP_PX
+        if (box.scrollLeft !== before) update()
       }
       frame = requestAnimationFrame(autoScroll)
     }
@@ -202,7 +219,8 @@ export function Calendar(props: Props) {
     window.addEventListener('blur', stop)
     window.addEventListener('keydown', key, true)
     stopDrag.current = stop
-    if (longPress) timer = window.setTimeout(start, LONG_PRESS_MS)
+    if (event.held) start()
+    else if (longPress) timer = window.setTimeout(start, LONG_PRESS_MS)
   }
 
   /** Boş yerde fareyle aralık çizer. Dokunmatikte aynı hareket sayfayı kaydırır. */
@@ -406,11 +424,7 @@ export function Calendar(props: Props) {
           </div>
         </div>
       </div>
-      {drag && !drag.over && (
-        <div className="ghost" style={{ left: drag.x, top: drag.y }}>
-          {drag.entry.title}
-        </div>
-      )}
+      {drag && !drag.over && <Ghost x={drag.x} y={drag.y} title={drag.entry.title} />}
     </section>
   )
 }

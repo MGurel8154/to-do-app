@@ -31,7 +31,8 @@ export function Peek({ node, className, children, actions, closing, onClose, onC
     const rect = node.getBoundingClientRect()
     style.setProperty('--w', `${rect.width}px`)
     style.setProperty('--h', `${rect.height}px`)
-    style.fontSize = getComputedStyle(node).fontSize
+    // Telefonda hücredeki yazı küçüktür; açılan kopya okunur boyda olur.
+    style.fontSize = matchMedia('(hover: none)').matches ? '14px' : getComputedStyle(node).fontSize
     style.maxWidth = `${Math.min(Math.max(MAX_WIDTH, rect.width), innerWidth - 2 * EDGE)}px`
     const { offsetWidth, offsetHeight } = box.current!
     const left = Math.max(EDGE, Math.min(rect.left, innerWidth - EDGE - offsetWidth))

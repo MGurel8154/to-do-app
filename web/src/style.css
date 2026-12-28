@@ -198,7 +198,16 @@ summary { cursor: pointer; }
 .badge { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .task.dragged { opacity: 0.4; }
 .sections .sortable { padding-top: 7px; }
-.sortable .task { -webkit-touch-callout: none; -webkit-user-select: none; }
+.task { -webkit-touch-callout: none; -webkit-user-select: none; }
+.grip { display: none; }
+@media (pointer: coarse) {
+  .sortable .task { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .grip { display: grid; place-items: center; width: 40px; margin: -10px -6px -10px -10px; color: var(--muted); touch-action: none; }
+}
+/* Görev elde taşınırken üzerinde durulan düğme, çalışacağı ana kadar dolar. */
+.toolbar [data-over]:is(button), .toolbar [data-over] span { background: linear-gradient(var(--accent-soft), var(--accent-soft)) no-repeat 0 / 100% var(--subtle); color: var(--accent); animation: dwell 500ms linear; }
+@keyframes dwell { from { background-size: 0 100%; } }
+.carry-cancel { display: none; }
 .task.drop-before::before, .task.drop-after::before { content: ''; position: absolute; inset-inline: 0; height: 3px; border-radius: 2px; background: var(--accent); animation: fade var(--fast); }
 .task.drop-before::before { top: -6px; }
 .task.drop-after::before { bottom: -6px; }
@@ -275,6 +284,11 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 /* Kutucuğun kendi yerinden açılır ve oraya geri toplanır; -40px gölgeyi kesmemek içindir. */
 .pill.peek[data-open]:not(.closing) { clip-path: inset(-40px); }
 .pill.peek.closing { pointer-events: none; }
+/* Dokunmatikte altındaki asıl kutucuk dokunuşu alır; ikinci dokunuş düzenler, basılı tutmak taşır. */
+@media (hover: none) {
+  .pill.peek { padding: 4px 8px; pointer-events: none; }
+  .pill.peek > .check { display: none; }
+}
 .month.is-dragging, .month.is-dragging .pill { cursor: grabbing; }
 .month.is-dragging .more-panel { visibility: hidden; }
 .more { height: 22px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 13px; }
@@ -378,7 +392,7 @@ span.urgent { flex: none; display: inline-grid; place-items: center; width: 15px
 
 .ghost { position: fixed; z-index: 30; max-width: 240px; padding: 7px 12px; border-radius: 8px; background: var(--ink); color: var(--surface); font-weight: 600; box-shadow: var(--shadow); pointer-events: none; rotate: 1.5deg; left: 0; top: 0; translate: 10px 10px; }
 /* Parmağın altında kalmasın, ekranın yanından taşmasın. */
-@media (pointer: coarse) { .month .ghost { width: max-content; translate: calc(var(--at) * -100%) calc(-100% - 28px); } }
+@media (pointer: coarse) { .ghost { width: max-content; translate: calc(var(--at) * -100%) calc(-100% - 28px); } }
 .actions {
   grid-area: calendar; place-self: end center; position: relative; margin-bottom: 16px; z-index: 9; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none;
   display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); white-space: nowrap; animation: rise var(--slow) var(--ease);
@@ -544,6 +558,8 @@ dialog footer .danger { margin-right: auto; }
   .more-panel .pill { height: 38px; }
   /* Takvimin üstünü kapatmaz: seçim sürerken alttaki sekmelerin yerine geçer. */
   .tab-calendar:has(.actions) .tabs button { visibility: hidden; opacity: 0; translate: 0 14px; transition-duration: var(--fast); transition-delay: 0s; }
+  .carry-cancel { grid-area: tabs; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-weight: 600; animation: fade var(--slow); }
+  .carry-cancel[data-over] { background: var(--late); color: var(--on-late); }
   .actions { position: fixed; inset: auto 0 0; place-self: end stretch; max-width: none; margin: 0; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border-width: 1px 0 0; border-color: transparent; border-radius: 0; background: none; box-shadow: none; animation: none; }
   .actions:not(.leaving) > * { animation: rise var(--slow) var(--ease) backwards; animation-delay: calc(var(--nth, 0) * 30ms); }
   .actions > :nth-child(2) { --nth: 1; }

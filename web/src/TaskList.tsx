@@ -22,6 +22,8 @@ type Props = {
   onToggle: (entry: Entry) => void
   onToggleSubtask: (entry: Entry, id: string, done: boolean) => void
   onDrag: (event: ReactPointerEvent, entry: Entry) => void
+  /** Dokunmatikte basılı tutup takvime taşıma. */
+  onCarry: (event: ReactPointerEvent, entry: Entry) => void
   /** Saatsiz görev after ile before arasına bırakıldı; uçlarda biri null olur. */
   onSort: (entry: Entry, after: Entry | null, before: Entry | null) => void
 }
@@ -33,10 +35,12 @@ const dateLabel = (value: string) => {
 
 type Target = { dragged: string; id: string; edge: 'drop-before' | 'drop-after' | '' }
 
-const LONG_PRESS_MS = 350
 const EDGE_PX = 40
 
-/** Saatsiz listede sürükleyerek sıralama. Fareyle takvime sürükleme aynı anda çalışır: nereye bırakıldığı belirler. */
+/**
+ * Saatsiz listede sürükleyerek sıralama; dokunmatikte satırın tutamağından. Fareyle takvime sürükleme
+ * aynı anda çalışır: nereye bırakıldığı belirler.
+ */
 function useSorting(open: Entry[], onSort: Props['onSort']) {
   const [target, setTarget] = useState<Target | null>(null)
   const justDragged = useRef(false)
@@ -49,14 +53,12 @@ function useSorting(open: Entry[], onSort: Props['onSort']) {
   function begin(event: ReactPointerEvent<HTMLElement>, entry: Entry) {
     if (event.button !== 0 || stopDrag.current) return
     const { pointerId } = event
-    const touch = event.pointerType === 'touch'
-    const list = event.currentTarget.parentElement!
+    const list = event.currentTarget.closest('ul')!
     const scroller = list.closest<HTMLElement>('.sections')!
     const down = { x: event.clientX, y: event.clientY }
     let pointer = down
     let current: Target | null = null
     let frame = 0
-    let timer = 0
 
     const update = () => {
       const box = list.getBoundingClientRect()
@@ -91,20 +93,15 @@ function useSorting(open: Entry[], onSort: Props['onSort']) {
       if (e.pointerId !== pointerId) return
       pointer = { x: e.clientX, y: e.clientY }
       if (current) return update()
-      const distance = Math.hypot(pointer.x - down.x, pointer.y - down.y)
-      if (touch) {
-        if (distance > 8) stop() // basılı tutmadan kaydırma
-      } else if (distance >= 4) start()
+      if (Math.hypot(pointer.x - down.x, pointer.y - down.y) >= 4) start()
     }
     const stop = () => {
-      clearTimeout(timer)
       cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('blur', stop)
       window.removeEventListener('keydown', key, true)
-      list.removeEventListener('touchmove', block)
       if (current) {
         // Bırakmanın ardından gelen click düzenlemeyi açmasın.
         justDragged.current = true
@@ -129,19 +126,12 @@ function useSorting(open: Entry[], onSort: Props['onSort']) {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') stop()
     }
-    // Tarayıcı kaydırmaya başlamasın diye dinleyici en baştan ve pasif olmadan eklenir.
-    const block = (e: TouchEvent) => {
-      if (current) e.preventDefault()
-    }
-
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
     window.addEventListener('blur', stop)
     window.addEventListener('keydown', key, true)
-    list.addEventListener('touchmove', block, { passive: false })
     stopDrag.current = stop
-    if (touch) timer = window.setTimeout(start, LONG_PRESS_MS)
   }
 
   return { target, begin, justDragged }
@@ -228,8 +218,8 @@ export function TaskList(props: Props) {
           const rest = open.filter((o) => o !== entry)
           props.onSort(entry, rest[at - 1] ?? null, rest[at] ?? null)
         }}
-        // Telefonda liste ve takvim ayrı sekmelerde; sürükleme yalnızca fareyle anlamlı.
         onPointerDown={(e) => {
+          if (e.pointerType === 'touch') return void (!entry.done && props.onCarry(e, entry))
           if (list === 'open') begin(e, entry)
           if (e.pointerType === 'mouse' && !entry.done) props.onDrag(e, entry)
         }}
@@ -283,6 +273,19 @@ export function TaskList(props: Props) {
         >
           <Icon name="pencil" size={15} />
         </button>
+        {list === 'open' && (
+          <span
+            className="grip"
+            aria-hidden="true"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              e.stopPropagation()
+              begin(e, entry)
+            }}
+          >
+            <Icon name="grip" />
+          </span>
+        )}
       </li>
     )
   }

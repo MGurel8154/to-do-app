@@ -185,28 +185,30 @@ test('silinen öğe yenilemeden sonra Silinenler penceresinden geri gelir', asyn
 
 test.describe('telefonda', () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
-  test('basılı tutunca sıralanır, kısa hareket sıralamaz', async ({ page }) => {
+  test('tutamaktan çekince sıralanır, satırdan kaydırmak sıralamaz', async ({ page }) => {
     for (const title of ['A', 'B', 'C']) await add(page, { title })
     await reload(page)
     await page.locator('.tabs').getByRole('button', { name: 'Görevler' }).tap()
+    await page.waitForTimeout(450)
     const cdp = await page.context().newCDPSession(page)
-    const drag = async (hold: number) => {
-      const from = (await page.locator('.unscheduled .task').last().boundingBox())!
+    const drag = async (from: { x: number; y: number }) => {
       const to = (await page.locator('.unscheduled .task').first().boundingBox())!
       const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y = 0) =>
-        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 150, y }] })
-      await touch('touchStart', from.y + 20)
-      await page.waitForTimeout(hold)
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: from.x, y }] })
+      await touch('touchStart', from.y)
       for (let i = 1; i <= 8; i++) {
-        await touch('touchMove', from.y + 20 + ((to.y + 5 - from.y - 20) * i) / 8)
+        await touch('touchMove', from.y + ((to.y + 5 - from.y) * i) / 8)
         await page.waitForTimeout(16)
       }
       await touch('touchEnd')
     }
-    await drag(0)
+    const last = page.locator('.unscheduled .task').last()
+    const box = (await last.boundingBox())!
+    await drag({ x: 150, y: box.y + 20 })
     await page.waitForTimeout(300)
     expect(await titles(page)).toEqual(['A', 'B', 'C'])
-    await drag(450)
+    const grip = (await last.locator('.grip').boundingBox())!
+    await drag({ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 })
     await expect.poll(() => titles(page)).toEqual(['C', 'A', 'B'])
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })

@@ -3,6 +3,7 @@ import { AccountDialog, InviteDialog } from './account.tsx'
 import { Actions } from './Actions.tsx'
 import { AddForm } from './AddForm.tsx'
 import { api, ApiError, entryKey, type Entry, type Patch, type Reminder, type Scope, type User } from './api.ts'
+import { useCarry } from './carry.ts'
 import { Calendar, type CalendarHandle, type Selection } from './Calendar.tsx'
 import { CategoryDialog, ImportDialog, ScopeDialog, TrashDialog } from './dialogs.tsx'
 import { Consent } from './Consent.tsx'
@@ -97,11 +98,24 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
   const pane = useRef<HTMLDivElement>(null)
   const hoverDay = useRef<number | null>(null)
   const menu = useRef<HTMLDetailsElement>(null)
+  const side = useRef<HTMLDivElement>(null)
 
   const today = Math.floor(now / DAY)
   const month = monthGrid(anchor)
   const firstDay = mode === 'month' ? month.first : mode === 'week' ? monday(anchor) : anchor
   const dayCount = mode === 'month' ? month.weeks * 7 : mode === 'week' ? 7 : 1
+  const cameFrom = useRef(tab)
+  const carry = useCarry({
+    calendar,
+    source: side,
+    shown: `${mode} ${firstDay}`,
+    onStart: () => {
+      cameFrom.current = tab
+      setSelection(null)
+      setTab('calendar')
+    },
+    onReturn: () => setTab(cameFrom.current),
+  })
   const planner = usePlanner(user, fromDay(firstDay), fromDay(firstDay + dayCount), allOpen, onSignedOut)
   const { view, offline, run, undo, redo, history, preview, target, refresh, toast, setToast } = planner
 
@@ -449,7 +463,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             now={now}
             selection={selection}
             onSelect={setSelection}
-            onDrop={(entry, day, grabbed) => void dropOnDay(entry, day, grabbed)}
+            onDrop={(entry, day, grabbed) => {
+              carry.onDropped()
+              void dropOnDay(entry, day, grabbed)
+            }}
             onOpen={setEditing}
             onCreate={openNewOn}
             onToggle={toggle}
@@ -467,7 +484,10 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
             now={now}
             selection={selection}
             onSelect={setSelection}
-            onDrop={(entry, start, duration) => void reschedule(entry, { start: fromMinutes(start), duration, allDay: false })}
+            onDrop={(entry, start, duration) => {
+              carry.onDropped()
+              void reschedule(entry, { start: fromMinutes(start), duration, allDay: false })
+            }}
             onOpen={setEditing}
             onCreate={openNew}
             blank={(at) => blankEntry(at, lastCategoryId, view.lastReminders, 15)}
@@ -523,7 +543,7 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
         </Actions>
       )}
 
-      <div className="side">
+      <div className="side" ref={side}>
         <section className="add" aria-label={tr.add}>
           <AddForm categories={view.categories} lastCategoryId={lastCategoryId} onAdd={(fields) => create(fields, tr.done.created)} />
         </section>
@@ -537,10 +557,11 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
           now={now}
           onSort={sort}
           categories={view.categories}
-          onOpen={setEditing}
+          onOpen={(entry) => !carry.active.current && setEditing(entry)}
           onToggle={toggle}
           onToggleSubtask={toggleSubtask}
           onDrag={(event, entry) => calendar.current?.schedule(event, entry)}
+          onCarry={carry.begin}
         />
       </div>
 
@@ -552,6 +573,13 @@ function Main({ user, onSignedOut }: { user: User; onSignedOut: () => void }) {
           </button>
         ))}
       </div>
+
+      {carry.carrying && (
+        <p className="carry-cancel">
+          <Icon name="close" size={16} />
+          {tr.carryCancel}
+        </p>
+      )}
 
       {editing && (
         <Editor

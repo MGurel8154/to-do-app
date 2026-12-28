@@ -10,8 +10,9 @@ import {
   type Ref,
 } from 'react'
 import { entryKey, type Category, type Entry } from './api.ts'
-import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX, type CalendarHandle, type Selection } from './Calendar.tsx'
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX, type CalendarHandle, type Grab, type Selection } from './Calendar.tsx'
 import { Check, isUrgent, Urgent } from './Check.tsx'
+import { Ghost } from './Ghost.tsx'
 import { Glide } from './Glide.tsx'
 import { Icon } from './Icon.tsx'
 import { monthGrid, monthRows, type MonthRow } from './month.ts'
@@ -23,6 +24,8 @@ const DRAG_THRESHOLD_PX = 4
 const DOUBLE_CLICK_MS = 450
 /** Fare takvimde gezerken kutular açılıp kapanmasın. */
 const PEEK_DELAY_MS = 150
+
+const noHover = matchMedia('(hover: none)').matches
 
 type Drag = { entry: Entry; day: number | null; x: number; y: number }
 
@@ -87,7 +90,7 @@ export function Month(props: Props) {
   }, [closePeek])
   useEffect(() => () => clearTimeout(peekTimer.current), [])
 
-  useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, null) }))
+  useImperativeHandle(props.ref, () => ({ schedule: (event, entry) => begin(event, entry, null), cancel: () => stopDrag.current?.() }))
   useEffect(() => {
     // Basılı tutup taşırken tarayıcı sayfayı kaydırmaya başlamasın. React'in dokunma dinleyicisi pasiftir, bunu yapamaz.
     const element = body.current!
@@ -141,7 +144,7 @@ export function Month(props: Props) {
     }
   }, [expanded])
 
-  function begin(event: ReactPointerEvent, entry: Entry, grabbed: number | null) {
+  function begin(event: Grab, entry: Entry, grabbed: number | null) {
     if (event.button !== 0 || stopDrag.current) return
     const { pointerId, clientX, clientY } = event
     const longPress = event.pointerType === 'touch'
@@ -203,7 +206,8 @@ export function Month(props: Props) {
     window.addEventListener('blur', stop)
     window.addEventListener('keydown', key, true)
     stopDrag.current = stop
-    if (longPress) timer = window.setTimeout(() => start(clientX, clientY), LONG_PRESS_MS)
+    if (event.held) start(clientX, clientY)
+    else if (longPress) timer = window.setTimeout(() => start(clientX, clientY), LONG_PRESS_MS)
   }
 
   /** Çift tık elle sayılır: iOS çift dokunuşta dblclick olayını her zaman göndermez. */
@@ -227,6 +231,15 @@ export function Month(props: Props) {
       const name = node.querySelector('strong')
       if (name && name.scrollWidth > name.clientWidth && !stopDrag.current) setPeek({ id: rowId(r), day, node, closing: false })
     }, PEEK_DELAY_MS)
+  }
+
+  /** Dokunmatikte üzerine gelinmez: dokunulan kutucuk açılır ve seçili kaldıkça açık durur. */
+  function tapPeek(r: MonthRow, day: number, node: HTMLElement) {
+    const name = node.querySelector('strong')!
+    // Ay hücresindeki yazı küçük ve saatsizdir, ad sığsa da açılır; gün listesinde yalnızca kesilen ad.
+    if (node.closest('.more-panel') && name.scrollWidth <= name.clientWidth) return
+    peekFor.current = node
+    setPeek({ id: rowId(r), day, node, closing: false })
   }
 
   /** Kutucuğun ve öne çıkan kopyasının ortak görünümü. */
@@ -293,6 +306,11 @@ export function Month(props: Props) {
         tabIndex={0}
         aria-label={`${deadline ? `${tr.deadline}: ` : ''}${entry.title}${time ? `, ${time}` : ''}${entry.priority === 3 ? `, ${tr.highPriority}` : ''}`}
         {...actions(r, day)}
+        onClick={(e) => {
+          const opening = noHover && !justDragged.current
+          actions(r, day).onClick(e)
+          if (opening) tapPeek(r, day, e.currentTarget)
+        }}
         onPointerEnter={(e) => e.pointerType !== 'touch' && openPeek(r, day, e.currentTarget)}
         onPointerLeave={(e) => {
           // Öne çıkan kutu farenin altına gelince de asıl kutucuktan çıkılmış olur.
@@ -316,6 +334,10 @@ export function Month(props: Props) {
 
   const peeked = peek && monthRows(entries, peek.day).find((r) => rowId(r) === peek.id)
   const peekLook = peeked && look(peeked, peek.day)
+  const peekSelected = peeked && selection?.type === 'entry' && selection.key === entryKey(peeked.entry)
+  useEffect(() => {
+    if (noHover && peeked && !peekSelected) closePeek()
+  }, [peeked, peekSelected, closePeek])
 
   return (
     <section className={`month ${drag ? 'is-dragging' : ''}`} aria-label={tr.calendar}>
@@ -399,11 +421,7 @@ export function Month(props: Props) {
           {peekLook.content}
         </Peek>
       )}
-      {drag && (
-        <div className="ghost" style={{ left: drag.x, top: drag.y, ['--at' as string]: drag.x / innerWidth }}>
-          {drag.entry.title}
-        </div>
-      )}
+      {drag && <Ghost x={drag.x} y={drag.y} title={drag.entry.title} />}
     </section>
   )
 }

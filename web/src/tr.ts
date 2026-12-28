@@ -117,6 +117,7 @@ export const tr = {
   hiddenCategories: (n: number) => `${n} kategori gizli`,
   manage: 'Kategorileri düzenle',
   categoryAdd: 'Kategori ekle',
+  carryCancel: 'Vazgeçmek için buraya bırak',
   hideCategory: 'Gizlemek için tıkla',
   showCategory: 'Göstermek için tıkla',
   taskCount: (n: number) => `${n} görev`,
