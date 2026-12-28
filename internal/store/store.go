@@ -30,6 +30,7 @@ var migrations = []func(*Store, *sql.Tx) error{
 	addInvites,
 	addKeys,
 	addOAuth,
+	addIndexes,
 }
 
 var (

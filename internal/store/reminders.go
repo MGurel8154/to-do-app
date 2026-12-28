@@ -41,6 +41,11 @@ func (s *Store) ResetReminders(ctx context.Context, userID string) error {
 
 const reminded = "user_id = ? AND deleted_at = 0 AND id IN (SELECT item_id FROM reminders)"
 
+// OpenReminded hatırlatması olan tamamlanmamış öğeleri verir. Seri de girer: günleri ayrı ayrı tamamlanır.
+func (s *Store) OpenReminded(ctx context.Context, userID string) ([]planner.Item, error) {
+	return s.query(ctx, s.db, reminded+" AND done_at = 0", userID)
+}
+
 // CountReminded hatırlatması olan öğelerin sayısıdır.
 func (s *Store) CountReminded(ctx context.Context, userID string) (int, error) {
 	var n int

@@ -80,7 +80,7 @@ func (n *Notifier) check(ctx context.Context, now time.Time) error {
 	for _, sub := range subs {
 		list, ok := messages[sub.UserID]
 		if !ok {
-			items, err := n.store.All(ctx, sub.UserID)
+			items, err := n.store.OpenReminded(ctx, sub.UserID)
 			if err != nil {
 				return err
 			}

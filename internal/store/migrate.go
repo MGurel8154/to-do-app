@@ -110,3 +110,11 @@ func addPosition(tx *sql.Tx) error {
 		) AS ranked WHERE items.id = ranked.id`)
 	return err
 }
+
+// addIndexes öğe eklerken en alttaki sırayı ve kaydederken ileri alınabilecek işlemleri bütün satırları taramadan bulur.
+func addIndexes(_ *Store, tx *sql.Tx) error {
+	_, err := tx.Exec(`
+		CREATE INDEX items_position ON items(user_id, position);
+		CREATE INDEX history_redo ON history(user_id) WHERE redo = 1 AND undone = 0`)
+	return err
+}

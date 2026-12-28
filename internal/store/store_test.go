@@ -3,6 +3,8 @@ package store
 import (
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,5 +93,60 @@ func TestCleanupRemovesDeletedCategories(t *testing.T) {
 	}
 	if back, _ := s.Item(ctx, user, "a"); back.Title != "a" || back.CategoryID != "" {
 		t.Fatalf("%+v", back)
+	}
+}
+
+func TestOpenReminded(t *testing.T) {
+	s, user := open(t)
+	reminders := []planner.Reminder{{Anchor: "start", Minutes: 10}}
+	daily := &planner.Recurrence{Freq: "daily", Interval: 1}
+	const start = "2026-12-24T10:00"
+	if _, err := s.Create(t.Context(), user, []planner.Item{
+		{ID: "açık", Kind: planner.KindTask, Start: start, Duration: 60, Reminders: reminders},
+		{ID: "seri", Kind: planner.KindTask, Start: start, Duration: 60, Reminders: reminders, Recurrence: daily,
+			Occurrences: map[string]planner.Occurrence{"2026-12-24": {DoneAt: 1}}},
+		{ID: "bitmiş", Kind: planner.KindTask, Start: start, Duration: 60, Reminders: reminders, DoneAt: 1},
+		{ID: "silinmiş", Kind: planner.KindTask, Start: start, Duration: 60, Reminders: reminders, DeletedAt: 1},
+		{ID: "hatırlatmasız", Kind: planner.KindTask, Start: start, Duration: 60},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.OpenReminded(t.Context(), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	if !slices.Equal(ids, []string{"açık", "seri"}) || len(items[1].Reminders) != 1 || items[1].Occurrences["2026-12-24"].DoneAt != 1 {
+		t.Fatalf("%+v", items)
+	}
+}
+
+// Kaydederken her öğe için çalışan sorgular bütün satırları taramaz; büyük aktarım bu yüzden kısa sürer.
+func TestSaveUsesIndexes(t *testing.T) {
+	s, _ := open(t)
+	for query, index := range map[string]string{
+		"SELECT coalesce(max(position), 0) + 1 FROM items WHERE user_id = ?":                     "items_position",
+		"UPDATE history SET undone = 1 WHERE user_id = ? AND redo = 1 AND undone = 0 AND id > 0": "history_redo",
+	} {
+		rows, err := s.db.Query("EXPLAIN QUERY PLAN "+query, "u")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan strings.Builder
+		if err := each(rows, func() error {
+			var id, parent, unused int
+			var detail string
+			err := rows.Scan(&id, &parent, &unused, &detail)
+			plan.WriteString(detail)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plan.String(), index) {
+			t.Errorf("%s: %s", query, plan.String())
+		}
 	}
 }
