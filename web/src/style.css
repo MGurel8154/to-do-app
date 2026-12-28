@@ -137,9 +137,6 @@ kbd { font: inherit; font-size: 12px; }
 .category-toggle small .icon { flex: none; stroke-width: 2.5; }
 .category-toggle small + small { margin-left: -4px; }
 .category-toggle em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.filter .category-toggle small { min-width: 64px; justify-content: flex-end; }
-.filter .category-toggle small :is(.icon, b) { display: none; }
-.filter .category-toggle em { position: static; width: auto; height: auto; clip-path: none; font-style: normal; }
 .add-category { width: 100%; justify-content: flex-start; gap: 10px; margin-top: 4px; padding: 8px 9px; border-color: transparent; background: none; color: var(--muted); }
 
 .side { grid-area: tasks; display: flex; flex-direction: column; min-height: 0; }

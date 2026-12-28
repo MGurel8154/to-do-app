@@ -76,7 +76,7 @@ function CategoryList({ categories, entries, hidden, onHide, onManage }: Props) 
   )
 }
 
-/** Panelde simge ve sayı, yeri olan pencerede "3 görev" diye yazar. Sıfır boş bırakılır, sütun yerinde kalır. */
+/** Simge ve sayı; "3 görev" metni ekran okuyucu içindir. Sıfır boş bırakılır, sütun yerinde kalır. */
 function Count({ icon, n, label }: { icon: 'check' | 'calendar'; n: number; label: string }) {
   return (
     <small title={n ? label : undefined}>
