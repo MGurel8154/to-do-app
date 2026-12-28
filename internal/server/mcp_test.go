@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,7 +43,7 @@ func TestMCP(t *testing.T) {
 	}
 	defer session.Close()
 	tools, err := session.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 7 {
+	if err != nil || len(tools.Tools) != 8 {
 		t.Fatalf("%+v %v", tools, err)
 	}
 	// Gösterim düzeni hem talimatta hem listeleyen araçların açıklamasında istemciye ulaşır.
@@ -96,6 +97,25 @@ func TestMCP(t *testing.T) {
 	if p := call("edit_item", `{"id":"`+id+`","changes":{"title":"x"}}`, nil); !strings.Contains(p, "occurrence") {
 		t.Fatalf("yol gösteren hata bekleniyordu: %q", p)
 	}
+
+	// Alt görev yalnızca o günde tamamlanır; seri bölünmez.
+	subtask := list()[0].Subtasks[0].ID
+	if p := call("complete_subtask", `{"id":"`+id+`","subtaskId":"`+subtask+`","done":true}`, nil); !strings.Contains(p, "occurrence") {
+		t.Fatalf("yol gösteren hata bekleniyordu: %q", p)
+	}
+	if p := call("complete_subtask", `{"id":"`+id+`","subtaskId":"yok","occurrence":"2026-12-24","done":true}`, nil); !strings.Contains(p, "alt görev yok") {
+		t.Fatal(p)
+	}
+	for _, done := range []bool{true, false} {
+		if p := call("complete_subtask", fmt.Sprintf(`{"id":%q,"subtaskId":%q,"occurrence":"2026-12-24","done":%v}`, id, subtask, done), nil); p != "" {
+			t.Fatal(p)
+		}
+		items := list()
+		if len(items) != 3 || items[0].Subtasks[0].Done != done || items[1].Subtasks[0].Done || items[0].Done {
+			t.Fatalf("%v: %+v", done, items)
+		}
+	}
+
 	if p := call("edit_item", `{"id":"`+id+`","occurrence":"2026-12-25","scope":"this","changes":{"title":"Laboratuvar","start":"2026-12-25T15:00"}}`, nil); p != "" {
 		t.Fatal(p)
 	}
@@ -116,8 +136,14 @@ func TestMCP(t *testing.T) {
 	if p := call("search_items", `{"query":"labo"}`, &found); p != "" || len(found.Items) != 1 {
 		t.Fatalf("%s %+v", p, found)
 	}
-	if p := call("add_item", `{"title":"x","category":"Yok"}`, nil); !strings.Contains(p, `"Yok" kategorisi yok`) {
+	if p := call("add_item", `{"title":"x","category":"Yok"}`, nil); !strings.Contains(p, `"Yok" kategorisi yok; olanlar: Acil, `) {
 		t.Fatal(p)
+	}
+	if p := call("add_item", `{"title":"Rapor","category":"iş"}`, nil); p != "" {
+		t.Fatal(p)
+	}
+	if p := call("search_items", `{"query":"rapor"}`, &found); p != "" || len(found.Items) != 1 || found.Items[0].Category != "İş" {
+		t.Fatalf("%s %+v", p, found)
 	}
 }
 

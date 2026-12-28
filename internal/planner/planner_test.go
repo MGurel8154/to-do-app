@@ -167,3 +167,17 @@ func TestOverdue(t *testing.T) {
 		}
 	}
 }
+
+func TestSameName(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"İş", "iş", true}, {"İş", "İŞ", true}, {"Kişisel", "KİŞİSEL", true}, {"Fitness", "FITNESS", true},
+		{"Isı", "ISI", true}, {"İş", "Okul", false}, {"İş", "", false},
+	} {
+		if SameName(c.a, c.b) != c.same || SameName(c.b, c.a) != c.same {
+			t.Errorf("%q %q: beklenen %v", c.a, c.b, c.same)
+		}
+	}
+}

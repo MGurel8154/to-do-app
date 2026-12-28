@@ -176,7 +176,7 @@ func (s *Server) mcpServer(u store.User) *mcp.Server {
 			result, err := s.store.Add(ctx, u.ID, it)
 			return mcpChange{ID: it.ID, UndoID: result.UndoID}, err
 		})
-	addTool(server, "edit_item", "Öğenin yalnızca verilen alanlarını değiştirir.", writes,
+	addTool(server, "edit_item", "Öğenin yalnızca verilen alanlarını değiştirir. Tekrarlanan öğede scope following veya all iken alt görevlerin done alanı yok sayılır; onun için complete_subtask kullanılır.", writes,
 		func(ctx context.Context, in struct {
 			mcpTarget
 			Changes          mcpFields `json:"changes"`
@@ -201,6 +201,20 @@ func (s *Server) mcpServer(u store.User) *mcp.Server {
 		}) (mcpChange, error) {
 			return s.mcpUpdate(ctx, u, in.ID, func(it planner.Item) ([]planner.Item, error) {
 				return planner.SetDone(it, in.Occurrence, in.Done, s.now())
+			})
+		})
+	addTool(server, "complete_subtask", "Tek alt görevi tamamlar; done false ise yeniden açar. Tekrarlanan öğede yalnızca verilen günü etkiler, seriyi bölmez.", writes,
+		func(ctx context.Context, in struct {
+			ID         string `json:"id"`
+			SubtaskID  string `json:"subtaskId" jsonschema:"list_items veya search_items sonucundaki alt görev kimliği"`
+			Occurrence string `json:"occurrence,omitempty" jsonschema:"tekrarlanan öğede günün tarihi"`
+			Done       bool   `json:"done"`
+		}) (mcpChange, error) {
+			return s.mcpUpdate(ctx, u, in.ID, func(it planner.Item) ([]planner.Item, error) {
+				if !slices.ContainsFunc(it.Subtasks, func(v planner.Subtask) bool { return v.ID == in.SubtaskID }) {
+					return nil, errMCP("bu öğede böyle bir alt görev yok; subtaskId değerini list_items verir")
+				}
+				return planner.SetSubtaskDone(it, in.Occurrence, in.SubtaskID, in.Done)
 			})
 		})
 	addTool(server, "delete_item", "Öğeyi siler. Silinen 30 gün çöp kutusunda kalır.", deletes,
@@ -289,9 +303,13 @@ func (s *Server) mcpPatch(ctx context.Context, u store.User, in mcpFields) (plan
 			if err != nil {
 				return p, err
 			}
-			i := slices.IndexFunc(categories, func(c store.Category) bool { return strings.EqualFold(c.Name, *in.Category) })
+			i := slices.IndexFunc(categories, func(c store.Category) bool { return planner.SameName(c.Name, *in.Category) })
 			if i < 0 {
-				return p, errMCP(fmt.Sprintf("%q kategorisi yok", *in.Category))
+				names := make([]string, len(categories))
+				for i, c := range categories {
+					names[i] = c.Name
+				}
+				return p, errMCP(fmt.Sprintf("%q kategorisi yok; olanlar: %s", *in.Category, strings.Join(names, ", ")))
 			}
 			id = categories[i].ID
 		}

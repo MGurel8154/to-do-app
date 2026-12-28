@@ -316,8 +316,6 @@ func (a *App) add(c client, args []string) error {
 	return a.changed(made.UndoID)
 }
 
-func lower(s string) string { return strings.ToLowerSpecial(unicode.TurkishCase, s) }
-
 func (a *App) category(c client, name string) (string, error) {
 	var v view
 	if err := c.call("GET", "/view?from="+a.today()+"&to="+shift(a.today(), 1), nil, &v); err != nil {
@@ -325,7 +323,7 @@ func (a *App) category(c client, name string) (string, error) {
 	}
 	var names []string
 	for _, k := range v.Categories {
-		if lower(k.Name) == lower(name) {
+		if planner.SameName(k.Name, name) {
 			return k.ID, nil
 		}
 		names = append(names, clean(k.Name))
