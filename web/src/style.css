@@ -146,8 +146,12 @@ kbd { font: inherit; font-size: 12px; }
 .quick-add > input { width: 100%; border: 0; background: none; padding: 4px; font-size: 15px; outline: none; }
 .quick-add > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quick-add .segmented { flex: 1; }
+.add-date { justify-self: start; border-color: transparent; background: none; color: var(--muted); }
+.quick-add .when > .icon-button { grid-column: 3; justify-self: end; padding: 4px; border-color: transparent; background: none; }
 .quick-add .when { animation: drop var(--slow) var(--ease); }
-.quick-add .when { flex-wrap: wrap; justify-content: flex-start; }
+.quick-add .when { display: grid; grid-template-columns: auto auto minmax(24px, 1fr); grid-auto-flow: row dense; gap: 8px 6px; justify-items: start; }
+.quick-add .when > .inline { white-space: nowrap; }
+.quick-add .when > .span { grid-column: 1 / -1; }
 .span { display: inline-flex; align-items: center; gap: 6px; }
 .time-input { width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
 .date-input { position: relative; display: inline-flex; align-items: center; }
@@ -527,7 +531,7 @@ dialog footer .danger { margin-right: auto; }
   .add, .tasks { padding: 4px 12px 0; }
   .quick-add { gap: 14px; padding: 16px; }
   .quick-add > input { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; }
-  .quick-add :is(select, .primary, .when input:not([type='checkbox'])) { min-height: 44px; }
+  .quick-add :is(select, .primary, .add-date, .when input:not([type='checkbox'])) { min-height: 44px; }
   .quick-add .segmented span { padding-block: 10px; }
   /* Sekmeler yan yana sayfalar gibi kayar. Görünmeyen de yerleşik kalır; dönünce içi yeniden kurulup oynamaz. */
   .app { overflow: clip; }

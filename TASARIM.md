@@ -34,7 +34,7 @@ Kişisel takvim ve to-do uygulaması. Telefon, bilgisayar, terminal ve yapay zek
 - Çakışan kutucuklar yan yana durur.
 - Ctrl+C kopyalar. Ctrl+V seçili kareden başlayan, aynı süreli ve tamamlanmamış bir kopya oluşturur. Ctrl+Z geri, Ctrl+Shift+Z ileri alır.
 - Telefonda basılı tutunca taşıma başlar (ay, hafta ve gün), dokununca tutamaçlar çıkar. Seçilen öğenin düğmeleri takvimi kapatmaz; seçim sürerken alttaki sekmelerin yerine geçer, Kapat ile sekmeler döner.
-- Telefonda Takvim, Ekle ve Görevler yan yana sayfalardır; sekmeye basınca biri kayıp yerini diğerine bırakır. Hızlı ekleme formu bilgisayarda listelerin üstünde, telefonda Ekle'dedir. Yazı kutuları en az 16 pikseldir, yoksa iPhone sayfayı yakınlaştırır.
+- Telefonda Takvim, Ekle ve Görevler yan yana sayfalardır; sekmeye basınca biri kayıp yerini diğerine bırakır. Hızlı ekleme formu bilgisayarda listelerin üstünde, telefonda Ekle'dedir. Görevin tarihi isteğe bağlıdır; verilirse tüm gün başlar, istenirse saat de seçilir. Yazı kutuları en az 16 pikseldir, yoksa iPhone sayfayı yakınlaştırır.
 - Telefonda listedeki göreve basılı tutunca takvim sekmesi açılır ve görev elde taşınır. Ay/Hafta/Gün, Bugün ve ileri/geri düğmeleri, görevle üzerinde yarım saniye durunca veya ikinci parmakla dokununca çalışır. Alt çubuğa ya da yerinde bırakmak vazgeçer.
 - Telefonda ay görünümünde dokunulan kutucuk, seçili kaldıkça komşularının üstüne açılıp saatini ve bütün adını gösterir.
 - Saatsiz deadline tüm gün şeridinde, saatli deadline o saatte ince çizgi olarak görünür. Görev bu işaretten tamamlanabilir. Gecikenler kırmızıdır.

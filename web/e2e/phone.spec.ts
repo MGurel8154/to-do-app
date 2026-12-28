@@ -69,7 +69,7 @@ test('sayfa yana taşmaz, görevler ayrı sekmededir', async ({ page }) => {
   await tabs.getByRole('button', { name: 'Ekle' }).tap()
   await expect(page.locator('.section.today')).toBeHidden()
   await page.getByPlaceholder('Yeni görev').fill('Süt al')
-  await page.locator('.quick-add').getByRole('button', { name: 'Ekle' }).tap()
+  await page.locator('.quick-add').getByRole('button', { name: 'Ekle', exact: true }).tap()
   await expect(page.getByPlaceholder('Yeni görev')).toHaveValue('')
   await tabs.getByRole('button', { name: 'Görevler' }).tap()
   await expect(page.locator('.section.unscheduled')).toContainText('Süt al')

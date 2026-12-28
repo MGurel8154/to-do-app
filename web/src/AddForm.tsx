@@ -16,19 +16,27 @@ export function AddForm(props: Props) {
   const [time, setTime] = useState('')
   const [duration, setDuration] = useState(60)
   const [allDay, setAllDay] = useState(false)
+  /** Görevin zamanı isteğe bağlıdır; düğmeyle açılır. */
+  const [dated, setDated] = useState(false)
   // Kullanıcı başka kategori seçmediyse son eklenen öğeninki geçerlidir.
   const [chosen, setChosen] = useState<string | null>(null)
   const category = props.categories.find((c) => c.id === (chosen ?? props.lastCategoryId))
 
-  /** Etkinliğin zamanı olmak zorundadır; bugün ve sıradaki tam saat önerilir. */
+  /** Etkinlik saatli, görev yalnızca tarihli başlar; ikisi de "Tüm gün" kutusundan değişir. */
   function chooseKind(next: Kind) {
     setKind(next)
-    if (next === 'task' || date) return
+    setAllDay(next === 'task')
+    if (next === 'event') suggest()
+  }
+  /** Bugün ve sıradaki tam saat önerilir. */
+  function suggest() {
+    if (date) return
     const now = nowLocal()
     setDate(now.slice(0, 10))
     setTime(`${String(Math.min(23, Number(now.slice(11, 13)) + 1)).padStart(2, '0')}:00`)
   }
-  const when: Patch = kind === 'task' ? {} : allDay ? { start: `${date}T00:00`, allDay, duration: DAY } : { start: `${date}T${time}`, duration }
+  const timed = kind === 'event' || dated
+  const when: Patch = !timed ? {} : allDay ? { start: `${date}T00:00`, allDay, duration: DAY } : { start: `${date}T${time}`, duration }
 
   return (
     <form
@@ -53,7 +61,7 @@ export function AddForm(props: Props) {
           ))}
         </div>
       </div>
-      {kind === 'event' && (
+      {timed && (
         <div className="when">
           <DateInput aria-label={tr.date} value={date} required onChange={setDate} />
           <label className="inline">
@@ -73,7 +81,26 @@ export function AddForm(props: Props) {
               {time && addTime(time, duration) <= time && <span className="hint">{tr.nextDay}</span>}
             </div>
           )}
+          {kind === 'task' && (
+            <button type="button" className="icon-button" aria-label={tr.removeDate} title={tr.removeDate} onClick={() => setDated(false)}>
+              <Icon name="close" size={16} />
+            </button>
+          )}
         </div>
+      )}
+      {!timed && (
+        <button
+          type="button"
+          className="add-date"
+          onClick={() => {
+            suggest()
+            setAllDay(true)
+            setDated(true)
+          }}
+        >
+          <Icon name="calendar" size={16} />
+          {tr.addDate}
+        </button>
       )}
       <div>
         <label className={`category-pick ${category?.color ?? 'gray'}`}>

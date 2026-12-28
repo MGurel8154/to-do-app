@@ -242,3 +242,23 @@ test('kategori panelinde görev ve etkinlik ayrı sayılır', async ({ page }) =
   const counts = page.locator('.sidebar .category-toggle', { hasText: 'Okul' }).locator('small b')
   await expect(counts).toHaveText(['2', '1']) // hafta: seri bir kez, haftaya başlayan sayılmaz
 })
+
+test('görev eklerken tarih ve saat verilir, istenmezse kaldırılır', async ({ page }) => {
+  const form = page.locator('.quick-add')
+  const title = form.getByPlaceholder('Yeni görev')
+  await title.fill('Tarihli')
+  await form.getByRole('button', { name: 'Tarih ekle' }).click()
+  await expect(form.getByLabel('Tüm gün')).toBeChecked()
+  await page.keyboard.press('Tab')
+  await title.press('Enter')
+  await expect(title).toHaveValue('')
+  await title.fill('Saatli')
+  await form.getByLabel('Tüm gün').uncheck()
+  await form.getByLabel('Başlangıç').fill('16:30')
+  await title.press('Enter')
+  await expect(title).toHaveValue('')
+  await title.fill('Tarihsiz')
+  await form.getByRole('button', { name: 'Tarihi kaldır' }).click()
+  await title.press('Enter')
+  await expect.poll(async () => (await entries(page)).map((e) => `${e.title} ${e.start}`).sort()).toEqual(['Saatli ' + today + 'T16:30', 'Tarihli ' + today + 'T00:00', 'Tarihsiz '])
+})

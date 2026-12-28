@@ -49,6 +49,8 @@ export const tr = {
   timeHint: 'Saati 24 saat biçiminde yaz: 14:30',
   timePlaceholder: 'ss:dd',
   timeKeys: 'Yukarı ve aşağı ok 15 dakika değiştirir',
+  addDate: 'Tarih ekle',
+  removeDate: 'Tarihi kaldır',
   newTaskCategory: 'Yeni öğenin kategorisi',
   todayList: 'Bugün',
   nothingToday: 'Bugün için görev yok.',
