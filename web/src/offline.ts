@@ -45,8 +45,9 @@ export async function clearSnapshot(): Promise<void> {
 export function planned(entries: Entry[], day: string): Entry[] {
   const from = toMinutes(`${day}T00:00`)
   return entries.filter((e) => {
+    if (e.deadline.startsWith(day)) return true
     if (!e.start) return false
     const start = toMinutes(e.start)
-    return (start < from + 1440 && start + e.duration > from) || e.deadline.startsWith(day)
+    return start < from + 1440 && start + e.duration > from
   })
 }

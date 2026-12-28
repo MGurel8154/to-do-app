@@ -41,16 +41,18 @@ func OpenTasks(items []Item, now time.Time) []Entry {
 // horizon serinin sıradaki gününün en çok kaç gün ileride aranacağıdır.
 const horizon = 5 * 366
 
-// Planned verilen güne düşen planlı öğeleri verir; başka güne planlanmış ama o gün teslim edilecekler de girer.
+// Planned verilen güne düşen öğeleri verir; başka güne planlanmış veya saatsiz olup o gün teslim edilecekler de girer.
 func Planned(items []Item, day, now time.Time) []Entry {
 	from, to := Day(day)
 	return slices.DeleteFunc(Entries(items, from, to, now), func(e Entry) bool {
+		if strings.HasPrefix(e.Deadline, from.Format(DateLayout)) {
+			return false
+		}
 		if e.Start == "" {
 			return true
 		}
 		start := instant(e.Start)
-		overlaps := start.Before(to) && start.Add(time.Duration(e.Duration)*time.Minute).After(from)
-		return !overlaps && !strings.HasPrefix(e.Deadline, from.Format(DateLayout))
+		return !start.Before(to) || !start.Add(time.Duration(e.Duration)*time.Minute).After(from)
 	})
 }
 

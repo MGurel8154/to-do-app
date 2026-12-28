@@ -441,7 +441,10 @@ func TestTodayIsIndependentOfRange(t *testing.T) {
 		`{"title":"teslim","start":"2026-12-28T10:00","deadline":"2026-12-24"}`,
 		`{"title":"yarın","start":"2026-12-25T00:00"}`,
 		`{"title":"dün","start":"2026-12-23T10:00"}`,
-		`{"title":"saatsiz","deadline":"2026-12-24"}`,
+		`{"title":"saatsiz teslim","deadline":"2026-12-24"}`,
+		`{"title":"saatsiz yarın","deadline":"2026-12-25T17:00"}`,
+		`{"title":"saatsiz sonra","deadline":"2026-12-26"}`,
+		`{"title":"saatsiz"}`,
 	} {
 		c.must("POST", "/api/items", body, nil)
 	}
@@ -455,10 +458,10 @@ func TestTodayIsIndependentOfRange(t *testing.T) {
 		return strings.Join(got, ",")
 	}
 	c.must("GET", "/api/view?from=2027-05-01&to=2027-06-01", "", &v)
-	if s := names(v.Today); s != "bugün,gece,seri,teslim" {
+	if s := names(v.Today); s != "bugün,gece,saatsiz teslim,seri,teslim" {
 		t.Fatal(s)
 	}
-	if s := names(v.Tomorrow); s != "seri,yarın" || v.All != nil {
+	if s := names(v.Tomorrow); s != "saatsiz yarın,seri,yarın" || v.All != nil {
 		t.Fatal(s, v.All)
 	}
 }

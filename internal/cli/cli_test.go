@@ -94,6 +94,31 @@ func TestCommands(t *testing.T) {
 	run("!etkinlik için -tarih gerekir", "ekle", "x", "-etkinlik")
 }
 
+// Saatsiz görev teslim gününe göre gruplanır; aralık dışında kalan yarın Saatsiz'dedir.
+func TestListGroupsUntimedByDeadline(t *testing.T) {
+	run := setup(t)
+	now := time.Now().In(planner.Zone)
+	for title, days := range map[string]int{"Dünkü": -1, "Bugünkü": 0, "Yarınki": 1, "Sonraki": 3} {
+		run("Eklendi", "ekle", title, "-deadline", now.AddDate(0, 0, days).Format(planner.DateLayout))
+	}
+	order := func(text string, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			_, rest, ok := strings.Cut(text, w)
+			if !ok {
+				t.Fatalf("%q sırasında yok:\n%s", w, text)
+			}
+			text = rest
+		}
+	}
+	order(run("", "liste"), "Gecikenler", "Dünkü", "Bugün, ", "Bugünkü", "Yarın, ", "Yarınki", "Saatsiz", "Sonraki")
+	order(run("", "liste", "-gun", "1"), "Bugün, ", "Bugünkü", "Saatsiz", "ki")
+	run("Tamamlandı: Bugünkü", "tamamla", "2")
+	if text := run("", "liste"); strings.Contains(text, "Bugünkü") {
+		t.Fatal(text)
+	}
+}
+
 func TestDate(t *testing.T) {
 	a := &App{Now: func() time.Time { return time.Date(2026, 12, 27, 22, 0, 0, 0, time.UTC) }} // Türkiye'de 28 Aralık Pazartesi
 	for text, want := range map[string]string{

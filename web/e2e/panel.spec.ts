@@ -238,3 +238,37 @@ test('Yarın ve Tümü listeleri', async ({ page }) => {
   await all.locator('h2 button').click()
   await expect(list('all').first()).toBeHidden()
 })
+
+test('teslimi bugün veya yarın olan saatsiz görev o günün listesindedir', async ({ page }) => {
+  await add(page, { title: 'Saatli', start: `${today}T00:00`, duration: 1439 })
+  await add(page, { title: 'Bugün teslim', deadline: today })
+  await add(page, { title: 'Yarın teslim', deadline: `${shift(1)}T17:00` })
+  await add(page, { title: 'Sonra teslim', deadline: shift(2) })
+  await add(page, { title: 'Tarihsiz' })
+  await reload(page)
+  const list = (name: string) => page.locator(`.section.${name} .task-title`)
+  const section = page.locator('.section.today')
+  await expect(list('today')).toHaveText(['Bugün teslim', 'Saatli'])
+  await expect(section.locator('.count')).toHaveText('2')
+  await expect(section.locator('.next')).toContainText('Saatli')
+  await expect(list('tomorrow')).toHaveText(['Yarın teslim'])
+  await expect(list('unscheduled')).toHaveText(['Sonra teslim', 'Tarihsiz'])
+  await expect(page.locator('.tasks')).not.toContainText('Invalid')
+
+  await section.locator('.task', { hasText: 'Bugün teslim' }).locator('.check').click()
+  await expect(list('today')).toHaveText(['Saatli'])
+  await page.locator('.section.completed h2 button').click()
+  await expect(list('completed')).toHaveText(['Bugün teslim'])
+  await page.locator('.section.completed .check').click()
+  await expect(list('today')).toHaveText(['Bugün teslim', 'Saatli'])
+
+  // Listeden takvime sürüklenince saat kazanır.
+  await showView(page, 'Gün')
+  const from = (await section.locator('.task', { hasText: 'Bugün teslim' }).boundingBox())!
+  const to = (await page.locator('.calendar').boundingBox())!
+  await page.mouse.move(from.x + 60, from.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+  await page.mouse.up()
+  await expect.poll(async () => (await entries(page)).find((e) => e.title === 'Bugün teslim')?.start).toContain(`${today}T`)
+})

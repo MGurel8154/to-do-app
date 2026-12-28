@@ -175,16 +175,21 @@ function Fold({ open, setOpen, ...props }: SectionProps & { open: boolean; setOp
 export function TaskList(props: Props) {
   const tasks = props.entries.filter((e) => e.kind === 'task')
   const overdue = tasks.filter((e) => e.overdue).sort(byUrgency)
-  const open = tasks.filter((e) => !e.start && !e.done && !e.overdue).sort((a, b) => a.position - b.position)
   // Gecikenler kendi listesinde durur; aynı görev iki kez görünmez.
-  const planned = (list: Entry[]) => list.filter((e) => e.kind === 'task' && !e.overdue).sort((a, b) => a.start.localeCompare(b.start))
+  // Saatsiz görev tamamlanınca Tamamlananlar'a geçer; teslim gününde ise tüm gün işi gibi en üsttedir.
+  const planned = (list: Entry[]) =>
+    list
+      .filter((e) => e.kind === 'task' && !e.overdue && (e.start || !e.done))
+      .sort((a, b) => a.start.localeCompare(b.start) || (a.start ? 0 : a.deadline.localeCompare(b.deadline) || a.position - b.position))
   const today = planned(props.today)
   const tomorrow = planned(props.tomorrow)
+  const due = new Set([...today, ...tomorrow].map((e) => e.id))
+  const open = tasks.filter((e) => !e.start && !e.done && !e.overdue && !due.has(e.id)).sort((a, b) => a.position - b.position)
   // Tarihsizler sonda, listedeki sıralarıyla.
   const when = (e: Entry) => e.start || e.deadline || '9999'
   const all = props.all?.toSorted((a, b) => when(a).localeCompare(when(b)) || a.position - b.position)
   const ends = (e: Entry) => toMinutes(e.start) + e.duration
-  const next = today.find((e) => !e.done && !e.allDay && ends(e) > props.now)
+  const next = today.find((e) => e.start && !e.done && !e.allDay && ends(e) > props.now)
   const { target, begin, justDragged } = useSorting(open, props.onSort)
   const done = tasks.filter((e) => !e.start && e.done)
 
@@ -238,7 +243,7 @@ export function TaskList(props: Props) {
             )}
             {own && <span className="tag">{own.name}</span>}
             {entry === next && <span className="badge">{toMinutes(entry.start) <= props.now ? tr.current : tr.upNext}</span>}
-            {list === 'today' || list === 'tomorrow'
+            {entry.start && (list === 'today' || list === 'tomorrow')
               ? toDay(entry.start) === Math.floor(props.now / DAY) + (list === 'today' ? 0 : 1) || entry.duration >= DAY
                 ? <span>{entry.allDay ? tr.allDay : `${clock(toMinutes(entry.start))}–${clock(ends(entry))}`}</span>
                 : <span>{dateLabel(entry.start)}</span>
@@ -313,7 +318,7 @@ export function TaskList(props: Props) {
             <ul>{overdue.map((e) => row(e))}</ul>
           </Section>
         )}
-        <Section name="today" title={tr.todayList} count={today.filter((e) => !e.done && ends(e) > props.now).length}>
+        <Section name="today" title={tr.todayList} count={today.filter((e) => !e.done && (!e.start || ends(e) > props.now)).length}>
           {today.length > 0 ? <ul>{today.map((e) => row(e, 'today'))}</ul> : <p className="empty">{tr.nothingToday}</p>}
         </Section>
         <Section name="tomorrow" title={tr.tomorrowList} count={tomorrow.filter((e) => !e.done).length}>

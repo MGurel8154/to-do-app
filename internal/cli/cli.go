@@ -182,8 +182,15 @@ func (a *App) list(c client, args []string) error {
 	groups := map[string][]planner.Entry{}
 	const late, untimed = "0", "9" // tarihlerden önce ve sonra sıralanır
 	for _, e := range v.Entries {
+		due := e.Deadline[:min(10, len(e.Deadline))]
 		switch day := e.Start[:min(10, len(e.Start))]; {
-		case day == "" && !e.Done:
+		case day == "" && e.Done:
+		// Saatsiz görev, teslimi bugün veya yarınsa o günün işidir.
+		case day == "" && due < to && (due == from || due == shift(from, 1)):
+			groups[due] = append(groups[due], e)
+		case day == "" && e.Overdue:
+			groups[late] = append(groups[late], e)
+		case day == "":
 			groups[untimed] = append(groups[untimed], e)
 		case day >= from && day < to:
 			groups[day] = append(groups[day], e)
